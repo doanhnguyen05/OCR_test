@@ -1,0 +1,217 @@
+import { useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { CheckCircle, RotateCcw, Send, FileText, MessageSquare } from "lucide-react";
+import { useDocuments, OUTBOUND_STATUS_LABELS } from "../../context/DocumentContext";
+import type { OutboundDoc, OutboundStatus } from "../../context/DocumentContext";
+
+const statusColor: Record<string, string> = {
+  DU_THAO: "bg-gray-100 text-gray-500",
+  CHO_DUYET_PHONG: "bg-amber-100 text-amber-700",
+  CHO_DUYET_DON_VI: "bg-blue-100 text-blue-700",
+};
+
+function now() {
+  return new Date().toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+}
+
+function DocPanel({ doc, onClose }: { doc: OutboundDoc; onClose: () => void }) {
+  const { updateOutboundStatus } = useDocuments();
+  const [note, setNote] = useState("");
+  const [tab, setTab] = useState<"info" | "history">("info");
+
+  const approve = () => {
+    updateOutboundStatus(doc.id, "CHO_DUYET_DON_VI",
+      { status: "CHO_DUYET_DON_VI", actor: "Trưởng phòng", timestamp: now(), note: note || "Đã duyệt cấp phòng – trình Lãnh đạo đơn vị" },
+      { tpNote: note });
+    onClose();
+  };
+
+  const returnDoc = () => {
+    updateOutboundStatus(doc.id, "DU_THAO",
+      { status: "DU_THAO", actor: "Trưởng phòng", timestamp: now(), note: note || "Trả lại chỉnh sửa" },
+      { tpNote: note });
+    onClose();
+  };
+
+  return (
+    <motion.div initial={{ x: 340, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: 340, opacity: 0 }}
+      className="w-80 bg-white border-l border-gray-200 flex flex-col overflow-hidden shrink-0">
+      <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
+        <div>
+          <h3 className="font-semibold text-gray-900 text-sm">Xem xét công văn đi</h3>
+          <p className="text-xs text-gray-500 font-mono mt-0.5">{doc.refNo}</p>
+        </div>
+        <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-xl leading-none">×</button>
+      </div>
+      <div className="flex border-b border-gray-100">
+        {(["info", "history"] as const).map(t => (
+          <button key={t} onClick={() => setTab(t)}
+            className={`flex-1 py-2 text-xs font-medium transition-colors ${tab === t ? "text-blue-600 border-b-2 border-blue-600" : "text-gray-500"}`}>
+            {t === "info" ? "Thông tin" : "Lịch sử"}
+          </button>
+        ))}
+      </div>
+      <div className="flex-1 overflow-y-auto p-5">
+        {tab === "info" ? (
+          <div className="space-y-4">
+            <div>
+              <p className="text-xs font-semibold text-gray-600 mb-1">Tiêu đề</p>
+              <p className="text-sm text-gray-800">{doc.title}</p>
+            </div>
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div><p className="text-gray-400 mb-0.5">Loại</p><p className="font-medium">{doc.type}</p></div>
+              <div><p className="text-gray-400 mb-0.5">Nơi nhận</p><p className="font-medium">{doc.recipient}</p></div>
+              <div><p className="text-gray-400 mb-0.5">Người soạn</p><p className="font-medium">{doc.author}</p></div>
+              <div><p className="text-gray-400 mb-0.5">Ngày</p><p className="font-medium">{doc.date}</p></div>
+            </div>
+            <div className="bg-blue-50 rounded-lg p-3">
+              <p className="text-xs font-semibold text-blue-800 mb-1">Tóm tắt nội dung</p>
+              <p className="text-xs text-blue-700">{doc.summary}</p>
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-gray-700 mb-1.5 flex items-center gap-1">
+                <MessageSquare className="w-3 h-3" /> Ý kiến Trưởng phòng
+              </label>
+              <textarea value={note} onChange={e => setNote(e.target.value)} rows={3}
+                placeholder="Nhập ý kiến xem xét..."
+                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-xs resize-none focus:outline-none focus:ring-2 focus:ring-blue-500/20" />
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {[...doc.workflow].reverse().map((step, i) => (
+              <div key={i} className="flex gap-3">
+                <div className="flex flex-col items-center">
+                  <div className="w-2 h-2 rounded-full bg-blue-500 mt-1 shrink-0" />
+                  {i < doc.workflow.length - 1 && <div className="w-px flex-1 bg-gray-200 mt-1" />}
+                </div>
+                <div className="pb-3">
+                  <p className="text-xs font-semibold text-gray-700">{OUTBOUND_STATUS_LABELS[step.status as keyof typeof OUTBOUND_STATUS_LABELS] || step.status}</p>
+                  <p className="text-[10px] text-gray-400">{step.actor} · {step.timestamp}</p>
+                  {step.note && <p className="text-[10px] text-gray-500 italic">{step.note}</p>}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      {doc.current_status === "CHO_DUYET_PHONG" && (
+        <div className="p-4 border-t border-gray-100 space-y-2">
+          <button onClick={approve}
+            className="w-full flex items-center justify-center gap-2 bg-blue-600 text-white py-2.5 rounded-xl text-sm font-semibold hover:bg-blue-700">
+            <Send className="w-4 h-4" /> Phê duyệt – Trình Lãnh đạo
+          </button>
+          <button onClick={returnDoc}
+            className="w-full flex items-center justify-center gap-2 border border-red-300 text-red-600 py-2.5 rounded-xl text-sm font-medium hover:bg-red-50">
+            <RotateCcw className="w-4 h-4" /> Trả lại chỉnh sửa
+          </button>
+        </div>
+      )}
+    </motion.div>
+  );
+}
+
+const FILTER_OPTIONS: { key: OutboundStatus | "all"; label: string }[] = [
+  { key: "all", label: "Tất cả" },
+  { key: "CHO_DUYET_PHONG", label: "Chờ duyệt" },
+  { key: "CHO_DUYET_DON_VI", label: "Đã trình LD" },
+  { key: "DU_THAO", label: "Dự thảo" },
+];
+
+export default function ApproveOutgoing() {
+  const { outbound } = useDocuments();
+  const [selected, setSelected] = useState<OutboundDoc | null>(null);
+  const [filter, setFilter] = useState<OutboundStatus | "all">("all");
+
+  const relevantDocs = outbound.filter(d =>
+    d.current_status === "CHO_DUYET_PHONG" ||
+    d.current_status === "CHO_DUYET_DON_VI" ||
+    d.current_status === "DU_THAO"
+  );
+
+  const filtered = filter === "all" ? relevantDocs : relevantDocs.filter(d => d.current_status === filter);
+  const pendingCount = relevantDocs.filter(d => d.current_status === "CHO_DUYET_PHONG").length;
+
+  return (
+    <div className="flex h-full overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0">
+        <div className="px-6 py-4 bg-white border-b border-gray-200">
+          <h1 className="text-lg font-bold text-gray-900">Duyệt công văn đi — Trưởng phòng</h1>
+          <p className="text-gray-500 text-xs mt-0.5">Kiểm tra nội dung · Phê duyệt cấp phòng · Trình Lãnh đạo ký</p>
+        </div>
+
+        <div className="flex gap-1 px-6 py-3 bg-white border-b border-gray-100 flex-wrap">
+          {FILTER_OPTIONS.map(({ key, label }) => {
+            const count = key === "all" ? relevantDocs.length : relevantDocs.filter(d => d.current_status === key).length;
+            return (
+              <button key={key} onClick={() => setFilter(key)}
+                className={`text-xs px-3 py-1.5 rounded-lg font-medium transition-colors ${filter === key ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}>
+                {label}
+                {key === "CHO_DUYET_PHONG" && pendingCount > 0
+                  ? <span className="ml-1 bg-red-500 text-white rounded-full text-[10px] px-1.5">{pendingCount}</span>
+                  : <span className={`ml-1 text-[10px] ${filter === key ? "text-white/70" : "text-gray-400"}`}>{count}</span>
+                }
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex-1 overflow-y-auto">
+          {filtered.length === 0 ? (
+            <div className="text-center py-20 text-gray-400">
+              <FileText className="w-10 h-10 mx-auto mb-2 opacity-30" />
+              <p className="text-sm">Không có văn bản nào</p>
+            </div>
+          ) : (
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="bg-gray-50 text-gray-500 text-xs border-b border-gray-100 sticky top-0">
+                  <th className="text-left px-5 py-3 font-medium">Số hiệu</th>
+                  <th className="text-left px-4 py-3 font-medium">Tiêu đề</th>
+                  <th className="text-left px-4 py-3 font-medium">Người soạn</th>
+                  <th className="text-left px-4 py-3 font-medium">Loại</th>
+                  <th className="text-left px-4 py-3 font-medium">Nơi nhận</th>
+                  <th className="text-left px-4 py-3 font-medium">Trạng thái</th>
+                  <th className="text-left px-4 py-3 font-medium">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map(doc => (
+                  <tr key={doc.id} className={`border-t border-gray-50 hover:bg-gray-50/50 ${selected?.id === doc.id ? "bg-blue-50/20" : ""}`}>
+                    <td className="px-5 py-3 font-mono text-xs text-green-600 font-semibold">{doc.refNo}</td>
+                    <td className="px-4 py-3">
+                      <p className="text-xs font-medium text-gray-800 truncate max-w-[180px]">{doc.title}</p>
+                      <p className="text-[10px] text-gray-400">{doc.author} · {doc.date}</p>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-gray-500">{doc.author}</td>
+                    <td className="px-4 py-3">
+                      <span className="text-xs px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 font-medium">{doc.type}</span>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-gray-500">{doc.recipient}</td>
+                    <td className="px-4 py-3">
+                      <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${statusColor[doc.current_status] || "bg-gray-100 text-gray-500"}`}>
+                        {OUTBOUND_STATUS_LABELS[doc.current_status]}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      {doc.current_status === "CHO_DUYET_PHONG" && (
+                        <button onClick={() => setSelected(prev => prev?.id === doc.id ? null : doc)}
+                          className="text-xs bg-blue-600 text-white px-3 py-1.5 rounded-lg hover:bg-blue-700 flex items-center gap-1">
+                          <CheckCircle className="w-3 h-3" /> Xem xét
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </div>
+
+      <AnimatePresence>
+        {selected && <DocPanel key={selected.id} doc={selected} onClose={() => setSelected(null)} />}
+      </AnimatePresence>
+    </div>
+  );
+}

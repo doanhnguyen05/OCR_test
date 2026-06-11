@@ -1,0 +1,116 @@
+import { motion } from "motion/react";
+import { useNavigate } from "react-router";
+import { FileInput, CheckCircle, Clock, KanbanSquare, ArrowRight } from "lucide-react";
+import { CountUp } from "../shared/animations";
+import { useDocuments, INBOUND_STATUS_LABELS, PRIORITY_LABELS } from "../../context/DocumentContext";
+
+const priorityColor: Record<string, string> = {
+  khan: "bg-red-100 text-red-600",
+  quan_trong: "bg-orange-100 text-orange-600",
+  thuong: "bg-gray-100 text-gray-500",
+};
+
+const statusColor: Record<string, string> = {
+  DA_CHUYEN_XU_LY: "bg-amber-100 text-amber-700",
+  DANG_XU_LY: "bg-blue-100 text-blue-700",
+  HOAN_TAT: "bg-green-100 text-green-700",
+};
+
+export default function VTPBDashboard() {
+  const navigate = useNavigate();
+  const { inbound } = useDocuments();
+
+  const newDocs = inbound.filter(d => d.current_status === "DA_CHUYEN_XU_LY").length;
+  const processing = inbound.filter(d => d.current_status === "DANG_XU_LY").length;
+  const completed = inbound.filter(d => d.current_status === "HOAN_TAT").length;
+  const total = inbound.filter(d =>
+    d.current_status === "DA_CHUYEN_XU_LY" ||
+    d.current_status === "DANG_XU_LY" ||
+    d.current_status === "HOAN_TAT"
+  ).length;
+
+  const kpis = [
+    { label: "Công văn mới", numericValue: newDocs, desc: "Chờ ghi sổ cấp 2", icon: <FileInput className="w-5 h-5" />, color: "bg-blue-100 text-blue-600", to: "/vtpb/incoming" },
+    { label: "Đang xử lý", numericValue: processing, desc: "Trong tiến trình", icon: <Clock className="w-5 h-5" />, color: "bg-amber-100 text-amber-600", to: "/vtpb/kanban" },
+    { label: "Hoàn thành", numericValue: completed, desc: "Đã xử lý xong", icon: <CheckCircle className="w-5 h-5" />, color: "bg-green-100 text-green-600", to: "/vtpb/incoming" },
+    { label: "Tổng công văn", numericValue: total, desc: "Được chuyển đến PB", icon: <FileInput className="w-5 h-5" />, color: "bg-purple-100 text-purple-600", to: "/vtpb/incoming" },
+  ];
+
+  const recentDocs = inbound
+    .filter(d => d.current_status === "DA_CHUYEN_XU_LY" || d.current_status === "DANG_XU_LY" || d.current_status === "HOAN_TAT")
+    .slice(0, 4);
+
+  return (
+    <div className="p-6 max-w-5xl mx-auto">
+      <motion.div className="mb-6" initial={{ y: -15, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
+        <h1 className="text-xl font-bold text-gray-900">Dashboard — Văn thư phòng ban</h1>
+        <p className="text-gray-500 text-sm mt-0.5">Ghi sổ cấp 2 · Phân công · Kanban theo dõi xử lý</p>
+      </motion.div>
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        {kpis.map((k) => (
+          <motion.div key={k.label} className="bg-white rounded-xl border border-gray-200 p-5 cursor-pointer hover:shadow-md transition-all"
+            initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 400, damping: 25 }}
+            whileHover={{ y: -3, boxShadow: "0 8px 24px rgba(0,0,0,0.09)" }} whileTap={{ scale: 0.97 }} onClick={() => navigate(k.to)}>
+            <div className={`w-10 h-10 rounded-xl flex items-center justify-center mb-3 ${k.color}`}>{k.icon}</div>
+            <div className="text-2xl font-bold text-gray-900"><CountUp to={k.numericValue} /></div>
+            <div className="text-sm font-medium text-gray-700 mt-0.5">{k.label}</div>
+            <div className="text-xs text-gray-400">{k.desc}</div>
+          </motion.div>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <motion.div className="bg-gradient-to-br from-blue-600 to-indigo-700 rounded-xl p-5 text-white cursor-pointer hover:shadow-lg transition-all"
+          initial={{ x: -15, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ delay: 0.35 }}
+          onClick={() => navigate("/vtpb/kanban")}>
+          <div className="flex items-start justify-between mb-4">
+            <KanbanSquare className="w-8 h-8 text-blue-200" />
+            <ArrowRight className="w-5 h-5 text-blue-300" />
+          </div>
+          <h3 className="font-bold text-lg">Kanban Board</h3>
+          <p className="text-blue-200 text-sm mt-1">Theo dõi tiến độ xử lý công văn theo bảng Kanban trực quan</p>
+          <div className="mt-3 flex items-center gap-3 text-sm">
+            <span className="bg-white/20 px-2 py-1 rounded-lg">{newDocs} Mới</span>
+            <span className="bg-white/20 px-2 py-1 rounded-lg">{processing} Đang xử lý</span>
+            <span className="bg-white/20 px-2 py-1 rounded-lg">{completed} Hoàn thành</span>
+          </div>
+        </motion.div>
+
+        <motion.div className="bg-white rounded-xl border border-gray-200 overflow-hidden"
+          initial={{ x: 15, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ delay: 0.4 }}>
+          <div className="px-4 py-3.5 border-b border-gray-100 flex items-center justify-between">
+            <h3 className="font-semibold text-gray-800 text-sm">Công văn cần xử lý</h3>
+            <button onClick={() => navigate("/vtpb/incoming")} className="text-xs text-blue-600">Xem tất cả</button>
+          </div>
+          <div className="divide-y divide-gray-50">
+            {recentDocs.length === 0 ? (
+              <div className="px-4 py-8 text-center text-gray-400 text-xs">Chưa có công văn</div>
+            ) : recentDocs.map((d) => (
+              <div key={d.id} className="px-4 py-3 hover:bg-gray-50 cursor-pointer" onClick={() => navigate("/vtpb/incoming")}>
+                <div className="flex items-start justify-between">
+                  <div>
+                    <div className="text-xs font-mono text-blue-600 font-semibold">{d.refNo}</div>
+                    <div className="text-xs text-gray-800 mt-0.5 truncate max-w-[200px]">{d.title}</div>
+                    <div className="text-[10px] text-gray-400 mt-0.5">
+                      {d.from} · {d.date}
+                      {d.assignedStaff && <span className="ml-1">· {d.assignedStaff}</span>}
+                    </div>
+                  </div>
+                  <div className="flex flex-col items-end gap-1">
+                    <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${statusColor[d.current_status] || "bg-gray-100 text-gray-500"}`}>
+                      {INBOUND_STATUS_LABELS[d.current_status]}
+                    </span>
+                    <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${priorityColor[d.priority]}`}>
+                      {PRIORITY_LABELS[d.priority]}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </motion.div>
+      </div>
+    </div>
+  );
+}
