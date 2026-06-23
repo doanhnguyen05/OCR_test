@@ -1,8 +1,16 @@
+# NCKH-PROJECT2-QLCV-OCR-CKS
 
+Nghiên cứu các kỹ thuật xử lý chữ ký số và nhận diện ký tự quang học OCR hiện đại, ứng dụng trong phát triển thử nghiệm hệ thống thông tin hỗ trợ quản lý công văn đi và đến của một đơn vị.
 
-  ## Running the code
+## Chạy ứng dụng
 
-  Run `npm i` to install the dependencies.
+```bash
+npm i
+npm run dev
+```
 
-  Run `npm run dev` to start the development server.
-  
+## Build
+
+```bash
+npm run build
+```
