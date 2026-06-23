@@ -1,6 +1,6 @@
 import { createBrowserRouter } from "react-router";
-import LoginPage from "./components/LoginPage";
-import AppLayout from "./components/AppLayout";
+import LoginPage from "./components/auth/LoginPage";
+import AppLayout from "./components/layout/AppLayout";
 
 // Admin
 import AdminDashboard from "./components/admin/AdminDashboard";

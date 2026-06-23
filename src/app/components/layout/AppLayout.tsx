@@ -8,7 +8,7 @@ import {
   CheckSquare, UserCheck, KanbanSquare, FileSearch, Moon, Sun,
   Camera, X, Send, Sparkles, MessageSquare
 } from "lucide-react";
-import { useRole, UserRole, ROLE_LABELS } from "../context/RoleContext";
+import { useRole, UserRole, ROLE_LABELS } from "../../context/RoleContext";
 
 type NavItem = { to: string; icon: React.ReactNode; label: string; badge?: number };
 type NavGroup = { label: string; items: NavItem[] };

@@ -5,7 +5,7 @@ import {
   FileText, Shield, Zap, Users, Eye, EyeOff, RefreshCw,
   ArrowRight, Lock, CheckCircle, Bot, Stamp, LayoutDashboard, ChevronRight
 } from "lucide-react";
-import { useRole, UserRole, ROLE_LABELS, ROLE_HOME } from "../context/RoleContext";
+import { useRole, UserRole, ROLE_LABELS, ROLE_HOME } from "../../context/RoleContext";
 
 function generateCaptcha() {
   return Math.floor(1000 + Math.random() * 9000).toString();
