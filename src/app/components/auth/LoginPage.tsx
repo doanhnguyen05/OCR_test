@@ -5,7 +5,7 @@ import {
   FileText, Shield, Zap, Users, Eye, EyeOff, RefreshCw,
   ArrowRight, Lock, CheckCircle, Bot, Stamp, LayoutDashboard, ChevronRight
 } from "lucide-react";
-import { useRole, UserRole, ROLE_LABELS, ROLE_HOME } from "../context/RoleContext";
+import { useRole, UserRole, ROLE_LABELS, ROLE_HOME } from "../../context/RoleContext";
 
 function generateCaptcha() {
   return Math.floor(1000 + Math.random() * 9000).toString();
@@ -15,8 +15,9 @@ const DEMO_ACCOUNTS: { role: UserRole; user: string; pass: string; label: string
   { role: "admin", user: "admin", pass: "admin123", label: "Quản trị viên", desc: "Toàn quyền hệ thống" },
   { role: "vtdv", user: "vtdv", pass: "vtdv123", label: "Văn thư đơn vị", desc: "Tiếp nhận, OCR, phát hành" },
   { role: "vtpb", user: "vtpb", pass: "vtpb123", label: "Văn thư phòng ban", desc: "Ghi sổ, Kanban" },
-  { role: "tp", user: "truongphong", pass: "tp123", label: "Trưởng phòng ban", desc: "Duyệt, phân công" },
-  { role: "ld", user: "lanhdao", pass: "ld123", label: "Lãnh đạo đơn vị", desc: "Phê duyệt, Ký số" },
+  { role: "tp", user: "truongphong", pass: "tp123", label: "Trưởng phòng ban", desc: "Duyệt, phân công, AI tóm tắt" },
+  { role: "ld", user: "lanhdao", pass: "ld123", label: "Lãnh đạo đơn vị", desc: "Phê duyệt, Ký số, Báo cáo" },
+  { role: "cv", user: "chuyenvien", pass: "cv123", label: "Chuyên viên", desc: "Nhiệm vụ, Soạn thảo văn bản" },
 ];
 
 const features = [

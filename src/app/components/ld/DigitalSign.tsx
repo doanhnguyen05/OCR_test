@@ -1,12 +1,11 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef } from "react";
+import { useLocation } from "react-router";
 import { motion, AnimatePresence } from "motion/react";
 import {
   PenTool, Upload, Type, Star, ChevronLeft, ChevronRight,
-  ZoomIn, ZoomOut, X, CheckCircle, Trash2, RotateCcw,
-  Download, Shield, Eye, AlertCircle, Move, FileText
+  ZoomIn, ZoomOut, X, CheckCircle, RotateCcw,
+  Download, Shield, AlertCircle, Move, ArrowLeft
 } from "lucide-react";
-import { useDocuments } from "../../context/DocumentContext";
-import { useRole } from "../../context/RoleContext";
 
 type SignMethod = "draw" | "upload" | "saved" | "text";
 type SignMode = "visual" | "digital";
@@ -39,8 +38,8 @@ const PDF_LINES = [
 type PlacedSig = { id: number; x: number; y: number; w: number; h: number };
 
 export default function DigitalSign() {
-  const { user } = useRole();
-  const { outbound, updateOutboundStatus } = useDocuments();
+  const location = useLocation();
+  const fromApprove = location.state as { docId?: string; refNo?: string; title?: string } | null;
   const [mode, setMode] = useState<SignMode>("visual");
   const [method, setMethod] = useState<SignMethod>("saved");
   const [selectedFont, setSelectedFont] = useState(FONTS[0]);
@@ -56,30 +55,6 @@ export default function DigitalSign() {
   const lastPos = useRef<{ x: number; y: number } | null>(null);
   const pdfRef = useRef<HTMLDivElement>(null);
   const PAGES = 2;
-  const signableDocs = outbound.filter(doc => {
-    if (user?.role === "tp") return doc.current_status === "CHO_DUYET_PHONG" || doc.current_status === "CHO_KY_SO";
-    return doc.current_status === "CHO_KY_SO" || doc.current_status === "CHO_DUYET_DON_VI";
-  });
-  const fallbackDocs = signableDocs.length ? signableDocs : outbound.filter(doc => doc.current_status !== "DA_KY_SO");
-  const [selectedDocId, setSelectedDocId] = useState(fallbackDocs[0]?.id || outbound[0]?.id || "");
-  const selectedDoc = outbound.find(doc => doc.id === selectedDocId) || fallbackDocs[0] || outbound[0];
-  const signerName = user?.name || "Nguyễn Văn A";
-  const dynamicPdfLines = selectedDoc ? [
-    "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM",
-    "Độc lập - Tự do - Hạnh phúc",
-    "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
-    "", `SỐ: ${selectedDoc.refNo}`, `Hà Nội, ngày ${selectedDoc.date.replaceAll("/", " tháng ").replace("2024", "2024")}`,
-    "", selectedDoc.type.toUpperCase(), `V/v: ${selectedDoc.title}`,
-    "", `Kính gửi: ${selectedDoc.recipient}`,
-    "", selectedDoc.summary,
-    "", "I. NỘI DUNG",
-    "Văn bản đã được kiểm tra thể thức, nội dung và quy trình xử lý trên hệ thống.",
-    "Đề nghị các bộ phận liên quan phối hợp thực hiện theo đúng thời hạn.",
-    "", "II. TỔ CHỨC THỰC HIỆN",
-    "Các đơn vị chịu trách nhiệm triển khai, báo cáo kết quả theo quy định.",
-    "", "", "", "",
-    user?.role === "tp" ? "                                  TRƯỞNG PHÒNG" : "                                    GIÁM ĐỐC",
-  ] : PDF_LINES;
 
   // Canvas drawing
   const getPos = (e: React.MouseEvent | React.TouchEvent) => {
@@ -131,22 +106,16 @@ export default function DigitalSign() {
   const removeSig = (id: number) => setPlacedSigs(prev => prev.filter(s => s.id !== id));
 
   const getSignaturePreview = () => {
+    if (method === "text") return (
+      <span className="text-2xl font-bold italic text-blue-900" style={{ fontFamily: selectedFont }}>{textName}</span>
+    );
+    if (method === "draw" && hasDrawing) return (
+      <canvas ref={canvasRef} className="w-full h-full" style={{ display: "block" }} />
+    );
     if (method === "saved") return (
-      <span className="text-xl font-bold italic text-blue-900" style={{ fontFamily: "Dancing Script, cursive" }}>{selectedSaved.name.includes("viết tắt") ? signerName.split(" ").map(part => part[0]).join("") : signerName}</span>
+      <span className="text-xl font-bold italic text-blue-900" style={{ fontFamily: "Dancing Script, cursive" }}>{selectedSaved.name.includes("viết tắt") ? "NVA" : "Nguyễn Văn A"}</span>
     );
     return <span className="text-gray-400 text-sm">Chữ ký</span>;
-  };
-
-  const finishSign = () => {
-    if (selectedDoc) {
-      updateOutboundStatus(selectedDoc.id, "DA_KY_SO", {
-        status: "DA_KY_SO",
-        actor: user?.role === "tp" ? "Trưởng phòng" : "Lãnh đạo",
-        timestamp: "10/06 14:32",
-        note: mode === "digital" ? "Đã ký số điện tử" : "Đã ký mô phỏng",
-      }, { signMethod: mode === "digital" ? "electronic" : "paper" });
-    }
-    setDone(true);
   };
 
   if (done) return (
@@ -158,9 +127,9 @@ export default function DigitalSign() {
           <CheckCircle className="w-8 h-8 text-green-600" />
         </motion.div>
         <h2 className="text-xl font-bold text-gray-900 mb-2">Ký thành công!</h2>
-        <p className="text-gray-500 text-sm mb-4">Văn bản {selectedDoc?.refNo || "đã chọn"} đã được ký {mode === "digital" ? "số pháp lý" : "mô phỏng"}.</p>
+        <p className="text-gray-500 text-sm mb-4">Văn bản CV-2024/058 đã được ký {mode === "digital" ? "số pháp lý" : "mô phỏng"}.</p>
         <div className="bg-gray-50 rounded-xl p-4 text-left text-xs space-y-2 mb-5">
-          {[["Số văn bản", selectedDoc?.refNo || "—"], ["Người ký", signerName], ["Thời gian", "10/06/2024 14:32:05"], ["Loại chữ ký", mode === "digital" ? "Chữ ký số RSA-SHA256" : "Ký mô phỏng (Visual)"], ["Số chữ ký", String(placedSigs.length || 1)]].map(([k, v]) => (
+          {[["Số văn bản", "CV-2024/058"], ["Người ký", "Nguyễn Văn A"], ["Thời gian", "10/06/2024 14:32:05"], ["Loại chữ ký", mode === "digital" ? "Chữ ký số RSA-SHA256" : "Ký mô phỏng (Visual)"], ["Số chữ ký", String(placedSigs.length || 1)]].map(([k, v]) => (
             <div key={k} className="flex justify-between"><span className="text-gray-500">{k}:</span><span className="font-medium text-gray-800">{v}</span></div>
           ))}
         </div>
@@ -169,12 +138,32 @@ export default function DigitalSign() {
     </div>
   );
 
+  const docLabel = fromApprove?.refNo ?? "CV-2024/058";
+  const docTitle = fromApprove?.title ?? "Văn bản chờ ký";
+
   return (
-    <div className="flex h-full overflow-hidden">
+    <div className="flex flex-col h-full overflow-hidden">
+      {/* Banner nếu vào từ phê duyệt */}
+      {fromApprove && (
+        <motion.div initial={{ y: -32, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
+          className="bg-blue-600 text-white px-5 py-2.5 flex items-center gap-3 flex-shrink-0">
+          <div className="w-7 h-7 bg-white/20 rounded-lg flex items-center justify-center flex-shrink-0">
+            <PenTool className="w-3.5 h-3.5" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <span className="text-xs font-semibold">Vừa phê duyệt — Sẵn sàng ký số: </span>
+            <span className="text-xs font-mono bg-white/20 px-1.5 py-0.5 rounded ml-1">{docLabel}</span>
+            <span className="text-xs text-blue-200 ml-2 truncate hidden sm:inline">{docTitle}</span>
+          </div>
+          <span className="text-xs bg-white/20 px-2.5 py-1 rounded-lg font-medium flex-shrink-0">Đặt chữ ký rồi xác nhận ký</span>
+        </motion.div>
+      )}
+
+    <div className="flex flex-1 overflow-hidden">
       {/* PDF Viewer */}
       <div className="flex-1 flex flex-col bg-gray-100 border-r border-gray-200 overflow-hidden min-w-0">
         <div className="bg-white border-b border-gray-200 px-4 py-2.5 flex items-center gap-3">
-          <span className="text-sm font-medium text-gray-700">{selectedDoc ? `${selectedDoc.refNo}.pdf` : "Chưa chọn văn bản"}</span>
+          <span className="text-sm font-medium text-gray-700">{docLabel}.pdf</span>
           <div className="flex-1" />
           <div className="flex items-center gap-1 bg-gray-100 rounded-lg p-1">
             <button onClick={() => setZoom(z => Math.max(60, z - 10))} className="p-1.5 rounded text-gray-500 hover:bg-white"><ZoomOut className="w-3.5 h-3.5" /></button>
@@ -188,7 +177,7 @@ export default function DigitalSign() {
           <div ref={pdfRef} className="bg-white shadow-xl relative"
             style={{ width: `${595 * zoom / 100}px`, minHeight: `${842 * zoom / 100}px` }}>
             <div className="p-10 pt-8" style={{ fontSize: `${zoom / 100 * 10.5}px`, lineHeight: "1.7", color: "#1f2937" }}>
-              {dynamicPdfLines.map((line, i) => (
+              {PDF_LINES.map((line, i) => (
                 <p key={i} className={i < 3 ? "text-center font-bold mb-0.5" : i === 3 ? "" : ""}>{line || " "}</p>
               ))}
             </div>
@@ -202,7 +191,7 @@ export default function DigitalSign() {
                 <div className="absolute inset-0 flex items-center justify-center">
                   {method === "text"
                     ? <span className="text-base font-bold italic text-blue-800" style={{ fontFamily: selectedFont }}>{textName}</span>
-                    : <span className="text-base font-bold italic text-blue-800" style={{ fontFamily: "Dancing Script, cursive" }}>{signerName}</span>}
+                    : <span className="text-base font-bold italic text-blue-800" style={{ fontFamily: "Dancing Script, cursive" }}>Nguyễn Văn A</span>}
                 </div>
                 <div className="absolute -top-5 left-0 right-0 flex justify-center opacity-0 group-hover:opacity-100">
                   <span className="text-[10px] bg-blue-600 text-white px-1.5 py-0.5 rounded">Kéo để di chuyển</span>
@@ -226,24 +215,6 @@ export default function DigitalSign() {
 
       {/* Right Panel */}
       <div className="w-80 bg-white flex flex-col overflow-hidden border-l border-gray-200">
-        <div className="px-4 py-4 border-b border-gray-100">
-          <h3 className="font-semibold text-gray-900 text-sm mb-3">Chọn văn bản để ký số</h3>
-          <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
-            {fallbackDocs.map(doc => (
-              <button key={doc.id} onClick={() => { setSelectedDocId(doc.id); setPlacedSigs([]); }}
-                className={`w-full text-left p-3 rounded-xl border transition-all ${selectedDoc?.id === doc.id ? "border-blue-500 bg-blue-50" : "border-gray-200 hover:border-gray-300"}`}>
-                <div className="flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-blue-600 flex-shrink-0" />
-                  <span className="text-xs font-semibold text-gray-900">{doc.refNo}</span>
-                  <span className="ml-auto text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full">{doc.current_status}</span>
-                </div>
-                <p className="text-xs text-gray-600 mt-1 line-clamp-2">{doc.title}</p>
-                <p className="text-[10px] text-gray-400 mt-1">{doc.type} · {doc.recipient}</p>
-              </button>
-            ))}
-          </div>
-        </div>
-
         {/* Mode selector */}
         <div className="px-4 py-4 border-b border-gray-100">
           <h3 className="font-semibold text-gray-900 text-sm mb-3">Chế độ ký</h3>
@@ -292,7 +263,7 @@ export default function DigitalSign() {
                           className={`w-full flex items-center gap-3 p-3 rounded-xl border-2 transition-all ${selectedSaved.id === sig.id ? "border-blue-500 bg-blue-50" : "border-gray-200 hover:border-gray-300"}`}>
                           <div className="w-16 h-9 bg-gray-50 rounded-lg flex items-center justify-center border border-gray-100 flex-shrink-0">
                             <span className="text-base italic font-bold text-blue-800" style={{ fontFamily: "Dancing Script, cursive" }}>
-                              {sig.name.includes("viết tắt") ? signerName.split(" ").map(part => part[0]).join("") : signerName.split(" ").slice(-2).join(" ")}
+                              {sig.name.includes("viết tắt") ? "NVA" : "NVA"}
                             </span>
                           </div>
                           <div className="flex-1 text-left">
@@ -364,7 +335,7 @@ export default function DigitalSign() {
                   {method === "text" ? (
                     <span className="text-2xl font-bold italic text-blue-900" style={{ fontFamily: selectedFont }}>{textName}</span>
                   ) : method === "saved" ? (
-                    <span className="text-2xl font-bold italic text-blue-900" style={{ fontFamily: "Dancing Script, cursive" }}>{signerName}</span>
+                    <span className="text-2xl font-bold italic text-blue-900" style={{ fontFamily: "Dancing Script, cursive" }}>Nguyễn Văn A</span>
                   ) : method === "draw" && hasDrawing ? (
                     <span className="text-xs text-green-600 flex items-center gap-1"><CheckCircle className="w-3 h-3" /> Chữ ký đã vẽ</span>
                   ) : (
@@ -397,7 +368,7 @@ export default function DigitalSign() {
                   <span className="ml-auto text-xs bg-green-100 text-green-600 px-2 py-0.5 rounded-full">Hiệu lực</span>
                 </div>
                 <div className="space-y-1.5 text-xs">
-                  {[["Chủ thể", signerName.toUpperCase()], ["Nhà cấp phát", "CA VNPT I"], ["Serial", "3A:F2:8B:1C"], ["Hết hạn", "31/12/2025"]].map(([k, v]) => (
+                  {[["Chủ thể", "NGUYỄN VĂN A"], ["Nhà cấp phát", "CA VNPT I"], ["Serial", "3A:F2:8B:1C"], ["Hết hạn", "31/12/2025"]].map(([k, v]) => (
                     <div key={k} className="flex justify-between">
                       <span className="text-gray-500">{k}:</span>
                       <span className="font-medium text-gray-800">{v}</span>
@@ -424,7 +395,7 @@ export default function DigitalSign() {
             </div>
           )}
           <button
-            onClick={finishSign}
+            onClick={() => setDone(true)}
             disabled={mode === "visual" && placedSigs.length === 0}
             className="w-full bg-blue-600 text-white py-3 rounded-xl text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm flex items-center justify-center gap-2">
             <CheckCircle className="w-4 h-4" />
@@ -435,6 +406,7 @@ export default function DigitalSign() {
           </button>
         </div>
       </div>
+    </div>
     </div>
   );
 }

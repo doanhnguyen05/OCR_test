@@ -8,14 +8,14 @@ import {
   CheckSquare, UserCheck, KanbanSquare, FileSearch, Moon, Sun,
   Camera, X, Send, Sparkles, MessageSquare
 } from "lucide-react";
-import { useRole, UserRole, ROLE_LABELS } from "../context/RoleContext";
+import { useRole, UserRole, ROLE_LABELS } from "../../context/RoleContext";
 
 type NavItem = { to: string; icon: React.ReactNode; label: string; badge?: number };
 type NavGroup = { label: string; items: NavItem[] };
 
 const NAV_CONFIG: Record<UserRole, NavGroup[]> = {
   admin: [
-    { label: "Tổng quan", items: [{ to: "/admin/dashboard", icon: <LayoutDashboard className="w-4 h-4" />, label: "Dashboard" }] },
+    { label: "Tổng quan", items: [{ to: "/admin/dashboard", icon: <LayoutDashboard className="w-4 h-4" />, label: "Dashboard & Báo cáo" }] },
     { label: "Quản trị hệ thống", items: [
       { to: "/admin/users", icon: <Users className="w-4 h-4" />, label: "Quản lý người dùng" },
       { to: "/admin/roles", icon: <Shield className="w-4 h-4" />, label: "Phân quyền (RBAC)" },
@@ -25,26 +25,21 @@ const NAV_CONFIG: Record<UserRole, NavGroup[]> = {
       { to: "/admin/ocr", icon: <Bot className="w-4 h-4" />, label: "Quản lý OCR" },
       { to: "/admin/certificates", icon: <Award className="w-4 h-4" />, label: "Chứng thư số" },
       { to: "/admin/audit", icon: <AlertTriangle className="w-4 h-4" />, label: "Nhật ký hệ thống" },
-    ]},
-    { label: "Báo cáo & Cài đặt", items: [
-      { to: "/admin/reports", icon: <BarChart2 className="w-4 h-4" />, label: "Báo cáo thống kê" },
       { to: "/admin/settings", icon: <Settings className="w-4 h-4" />, label: "Cấu hình hệ thống" },
     ]},
   ],
   vtdv: [
     { label: "Tổng quan", items: [{ to: "/vtdv/dashboard", icon: <LayoutDashboard className="w-4 h-4" />, label: "Dashboard" }] },
     { label: "Công văn đến", items: [
-      { to: "/vtdv/receive", icon: <FileInput className="w-4 h-4" />, label: "Tiếp nhận công văn" },
-      { to: "/vtdv/ocr", icon: <Bot className="w-4 h-4" />, label: "Trung tâm OCR AI", badge: 3 },
+      { to: "/vtdv/receive", icon: <FileInput className="w-4 h-4" />, label: "Tiếp nhận & OCR AI", badge: 3 },
       { to: "/vtdv/incoming", icon: <ClipboardList className="w-4 h-4" />, label: "Quản lý công văn đến" },
     ]},
     { label: "Công văn đi", items: [
       { to: "/vtdv/outgoing", icon: <FileOutput className="w-4 h-4" />, label: "Quản lý công văn đi" },
     ]},
     { label: "Tiện ích", items: [
-      { to: "/search", icon: <FileSearch className="w-4 h-4" />, label: "Tra cứu văn bản" },
+      { to: "/vtdv/search", icon: <FileSearch className="w-4 h-4" />, label: "Tra cứu văn bản" },
       { to: "/vtdv/reports", icon: <BarChart2 className="w-4 h-4" />, label: "Báo cáo" },
-      { to: "/vtdv/settings", icon: <Settings className="w-4 h-4" />, label: "Cài đặt văn thư" },
     ]},
   ],
   vtpb: [
@@ -54,8 +49,7 @@ const NAV_CONFIG: Record<UserRole, NavGroup[]> = {
       { to: "/vtpb/kanban", icon: <KanbanSquare className="w-4 h-4" />, label: "Kanban Board" },
     ]},
     { label: "Tiện ích", items: [
-      { to: "/search", icon: <FileSearch className="w-4 h-4" />, label: "Tra cứu" },
-      { to: "/vtpb/settings", icon: <Settings className="w-4 h-4" />, label: "Cài đặt phòng ban" },
+      { to: "/vtpb/search", icon: <FileSearch className="w-4 h-4" />, label: "Tra cứu" },
     ]},
   ],
   tp: [
@@ -68,14 +62,15 @@ const NAV_CONFIG: Record<UserRole, NavGroup[]> = {
     { label: "Quản lý nhóm", items: [
       { to: "/tp/team", icon: <UserCheck className="w-4 h-4" />, label: "Phân công & Tiến độ" },
     ]},
+    { label: "Công cụ AI", items: [
+      { to: "/tp/ai-summary", icon: <Bot className="w-4 h-4" />, label: "AI Tóm tắt văn bản" },
+    ]},
     { label: "Tiện ích", items: [
-      { to: "/search", icon: <FileSearch className="w-4 h-4" />, label: "Tra cứu" },
-      { to: "/tp/reports", icon: <BarChart2 className="w-4 h-4" />, label: "Báo cáo phòng" },
-      { to: "/tp/settings", icon: <Settings className="w-4 h-4" />, label: "Cài đặt trưởng phòng" },
+      { to: "/tp/search", icon: <FileSearch className="w-4 h-4" />, label: "Tra cứu" },
     ]},
   ],
   ld: [
-    { label: "Tổng quan", items: [{ to: "/ld/dashboard", icon: <LayoutDashboard className="w-4 h-4" />, label: "Executive Dashboard" }] },
+    { label: "Tổng quan", items: [{ to: "/ld/dashboard", icon: <LayoutDashboard className="w-4 h-4" />, label: "Dashboard & Báo cáo" }] },
     { label: "Xử lý & Phê duyệt", items: [
       { to: "/ld/approve", icon: <CheckSquare className="w-4 h-4" />, label: "Phê duyệt công văn", badge: 6 },
       { to: "/ld/sign", icon: <PenTool className="w-4 h-4" />, label: "Ký số & Ký mô phỏng", badge: 3 },
@@ -84,9 +79,19 @@ const NAV_CONFIG: Record<UserRole, NavGroup[]> = {
       { to: "/ld/ai-summary", icon: <Bot className="w-4 h-4" />, label: "AI Tóm tắt văn bản" },
     ]},
     { label: "Tiện ích", items: [
-      { to: "/search", icon: <FileSearch className="w-4 h-4" />, label: "Tra cứu" },
-      { to: "/ld/reports", icon: <BarChart2 className="w-4 h-4" />, label: "Báo cáo điều hành" },
-      { to: "/ld/settings", icon: <Settings className="w-4 h-4" />, label: "Cài đặt lãnh đạo" },
+      { to: "/ld/search", icon: <FileSearch className="w-4 h-4" />, label: "Tra cứu" },
+    ]},
+  ],
+  cv: [
+    { label: "Tổng quan", items: [{ to: "/cv/dashboard", icon: <LayoutDashboard className="w-4 h-4" />, label: "Dashboard" }] },
+    { label: "Nhiệm vụ", items: [
+      { to: "/cv/tasks", icon: <ClipboardList className="w-4 h-4" />, label: "Nhiệm vụ được giao", badge: 2 },
+    ]},
+    { label: "Soạn thảo văn bản", items: [
+      { to: "/cv/draft", icon: <FileOutput className="w-4 h-4" />, label: "Soạn & Trình duyệt" },
+    ]},
+    { label: "Tiện ích", items: [
+      { to: "/cv/search", icon: <FileSearch className="w-4 h-4" />, label: "Tra cứu văn bản" },
     ]},
   ],
 };
@@ -155,9 +160,9 @@ function AIPanel({ onClose, role }: { onClose: () => void; role: UserRole }) {
         )}
       </div>
 
-      {role === "ld" && (
+      {(role === "ld" || role === "tp") && (
         <div className="px-4 py-2 border-t border-gray-100">
-          <button onClick={() => { navigate("/ld/ai-summary"); onClose(); }}
+          <button onClick={() => { navigate(role === "ld" ? "/ld/ai-summary" : "/tp/ai-summary"); onClose(); }}
             className="w-full text-xs bg-purple-600 text-white py-2 rounded-xl hover:bg-purple-700 flex items-center justify-center gap-2">
             <Sparkles className="w-3.5 h-3.5" /> Mở AI Tóm tắt đầy đủ
           </button>
@@ -404,7 +409,7 @@ export default function AppLayout() {
                       className="w-full text-left px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2">
                       <Camera className="w-4 h-4" /> Đổi ảnh đại diện
                     </button>
-                    <button onClick={() => { setUserOpen(false); navigate(user.role === "admin" ? "/admin/settings" : `/${user.role}/settings`); }}
+                    <button onClick={() => { setUserOpen(false); navigate(role === "admin" ? "/admin/settings" : "/settings"); }}
                       className="w-full text-left px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2">
                       <Settings className="w-4 h-4" /> Cài đặt
                     </button>

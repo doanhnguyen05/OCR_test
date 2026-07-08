@@ -2,23 +2,7 @@ import { motion } from "motion/react";
 import { useNavigate } from "react-router";
 import { FileInput, FileOutput, Bot, Clock, Send, ArrowRight } from "lucide-react";
 import { CountUp } from "../shared/animations";
-import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip } from "recharts";
-import { GroupedBarChart } from "../shared/SVGCharts";
 import { useDocuments, INBOUND_STATUS_LABELS, PRIORITY_LABELS } from "../../context/DocumentContext";
-
-const weekData = [
-  { day: "T2", den: 22, di: 14 }, { day: "T3", den: 18, di: 10 },
-  { day: "T4", den: 35, di: 20 }, { day: "T5", den: 28, di: 18 },
-  { day: "T6", den: 40, di: 24 },
-];
-
-const deptData = [
-  { name: "Phòng CNTT", value: 32, color: "#3b82f6" },
-  { name: "Văn thư LT", value: 45, color: "#10b981" },
-  { name: "KH-TC", value: 28, color: "#f59e0b" },
-  { name: "Nhân sự", value: 18, color: "#8b5cf6" },
-  { name: "Khác", value: 25, color: "#6b7280" },
-];
 
 const priorityBadge: Record<string, string> = {
   khan: "bg-red-100 text-red-600",
@@ -52,7 +36,7 @@ export default function VTDVDashboard() {
     { label: "Chờ phát hành", numericValue: waitPublish, sub: "Đã ký, chờ phát", icon: <Send className="w-5 h-5" />, color: "teal", to: "/vtdv/outgoing" },
   ];
 
-  const recentDocs = [...inbound].sort((a, b) => b.id.localeCompare(a.id)).slice(0, 5);
+  const recentDocs = [...inbound].sort((a, b) => b.id.localeCompare(a.id)).slice(0, 6);
 
   return (
     <div className="p-6 max-w-7xl mx-auto">
@@ -75,63 +59,23 @@ export default function VTDVDashboard() {
         ))}
       </div>
 
-      <motion.div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5"
+      <motion.div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-6"
         initial={{ y: 10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.38 }}>
         {[
-          { label: "Tiếp nhận công văn", to: "/vtdv/receive", color: "bg-blue-600" },
-          { label: "Trung tâm OCR AI", to: "/vtdv/ocr", color: "bg-purple-600" },
-          { label: "Quản lý CV đến", to: "/vtdv/incoming", color: "bg-green-600" },
-          { label: "Quản lý CV đi", to: "/vtdv/outgoing", color: "bg-teal-600" },
+          { label: "Tiếp nhận công văn", to: "/vtdv/receive", color: "bg-blue-600", desc: "Upload → OCR → Metadata → Xác nhận" },
+          { label: "Quản lý công văn đến", to: "/vtdv/incoming", color: "bg-green-600", desc: "Xem, theo dõi trạng thái CV đến" },
+          { label: "Quản lý công văn đi", to: "/vtdv/outgoing", color: "bg-teal-600", desc: "Phát hành văn bản đã duyệt" },
         ].map((a, i) => (
           <button key={i} onClick={() => navigate(a.to)}
-            className={`${a.color} text-white rounded-xl px-4 py-3 text-sm font-medium hover:opacity-90 transition-opacity shadow-sm flex items-center justify-center gap-2`}>
-            <ArrowRight className="w-4 h-4" /> {a.label}
+            className={`${a.color} text-white rounded-xl px-4 py-4 text-left hover:opacity-90 transition-opacity shadow-sm`}>
+            <div className="flex items-center gap-2 mb-1">
+              <ArrowRight className="w-4 h-4" />
+              <span className="text-sm font-semibold">{a.label}</span>
+            </div>
+            <p className="text-xs text-white/70 ml-6">{a.desc}</p>
           </button>
         ))}
       </motion.div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-4">
-        <motion.div className="lg:col-span-2 bg-white rounded-xl border border-gray-200 p-5"
-          initial={{ x: -15, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ delay: 0.4 }}>
-          <h3 className="font-semibold text-gray-800 mb-4 text-sm">Công văn đến - đi theo ngày trong tuần</h3>
-          <div className="flex items-center gap-3 text-xs text-gray-500 mb-2">
-            <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ backgroundColor: "#3b82f6" }} />Công văn đến</span>
-            <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ backgroundColor: "#10b981" }} />Công văn đi</span>
-          </div>
-          <GroupedBarChart
-            data={weekData}
-            series={[
-              { key: "den", label: "Công văn đến", color: "#3b82f6" },
-              { key: "di", label: "Công văn đi", color: "#10b981" },
-            ]}
-            height={235}
-            xKey="day"
-          />
-        </motion.div>
-        <motion.div className="bg-white rounded-xl border border-gray-200 p-5"
-          initial={{ x: 15, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ delay: 0.45 }}>
-          <h3 className="font-semibold text-gray-800 mb-4 text-sm">Phân bổ theo phòng ban</h3>
-          <ResponsiveContainer width="100%" height={170}>
-            <PieChart>
-              <Pie data={deptData} cx="50%" cy="50%" outerRadius={60} paddingAngle={2} dataKey="value">
-                {deptData.map((e) => <Cell key={e.name} fill={e.color} />)}
-              </Pie>
-              <Tooltip contentStyle={{ borderRadius: 8, border: "1px solid #e5e7eb", fontSize: 11 }} cursor={false} />
-            </PieChart>
-          </ResponsiveContainer>
-          <div className="space-y-1 mt-1">
-            {deptData.map((d) => (
-              <div key={d.name} className="flex items-center justify-between text-xs">
-                <div className="flex items-center gap-1.5">
-                  <div className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: d.color }} />
-                  <span className="text-gray-600">{d.name}</span>
-                </div>
-                <span className="font-medium text-gray-700">{d.value}</span>
-              </div>
-            ))}
-          </div>
-        </motion.div>
-      </div>
 
       <motion.div className="bg-white rounded-xl border border-gray-200 overflow-hidden"
         initial={{ y: 15, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.5 }}>
