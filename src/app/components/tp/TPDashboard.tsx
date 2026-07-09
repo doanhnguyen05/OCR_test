@@ -1,23 +1,8 @@
 import { motion } from "motion/react";
 import { useNavigate } from "react-router";
-import { CheckCircle, Clock, AlertTriangle, Users, ArrowRight, FileCheck } from "lucide-react";
+import { CheckCircle, Clock, AlertTriangle, ArrowRight, FileCheck } from "lucide-react";
 import { CountUp, PulseDot } from "../shared/animations";
-import { GroupedBarChart } from "../shared/SVGCharts";
 import { useDocuments, PRIORITY_LABELS } from "../../context/DocumentContext";
-
-const weeklyData = [
-  { day: "T2", received: 8, approved: 6, returned: 1 },
-  { day: "T3", received: 5, approved: 5, returned: 0 },
-  { day: "T4", received: 11, approved: 8, returned: 2 },
-  { day: "T5", received: 7, approved: 7, returned: 0 },
-  { day: "T6", received: 9, approved: 6, returned: 1 },
-];
-
-const staff = [
-  { name: "Nguyễn T. Cường", task: 3, completed: 8, ontime: "95%" },
-  { name: "Lê V. Chiến", task: 4, completed: 12, ontime: "92%" },
-  { name: "Trần T. Mai", task: 2, completed: 6, ontime: "100%" },
-];
 
 const priorityColor: Record<string, string> = {
   khan: "bg-red-100 text-red-600",
@@ -46,7 +31,7 @@ export default function TPDashboard() {
     <div className="p-6 max-w-7xl mx-auto">
       <motion.div className="mb-6" initial={{ y: -15, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
         <h1 className="text-xl font-bold text-gray-900">Dashboard — Trưởng phòng</h1>
-        <p className="text-gray-500 text-sm mt-0.5">Duyệt công văn · Phân công xử lý · Theo dõi tiến độ</p>
+        <p className="text-gray-500 text-sm mt-0.5">Duyệt công văn · Phân công xử lý</p>
       </motion.div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
@@ -63,53 +48,27 @@ export default function TPDashboard() {
         ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-5">
-        <motion.div className="lg:col-span-2 bg-white rounded-xl border border-gray-200 p-5"
-          initial={{ x: -15, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ delay: 0.35 }}>
-          <h3 className="font-semibold text-gray-800 mb-4 text-sm">Tình hình xử lý trong tuần</h3>
-          <div className="flex items-center gap-3 text-xs text-gray-500 mb-2">
-            <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ backgroundColor: "#3b82f6" }} />Nhận</span>
-            <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ backgroundColor: "#10b981" }} />Đã duyệt</span>
-            <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ backgroundColor: "#ef4444" }} />Trả lại</span>
-          </div>
-          <GroupedBarChart
-            data={weeklyData}
-            series={[
-              { key: "received", label: "Nhận", color: "#3b82f6" },
-              { key: "approved", label: "Đã duyệt", color: "#10b981" },
-              { key: "returned", label: "Trả lại", color: "#ef4444" },
-            ]}
-            height={235}
-            xKey="day"
-          />
-        </motion.div>
-
-        <motion.div className="bg-white rounded-xl border border-gray-200 p-5"
-          initial={{ x: 15, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ delay: 0.4 }}>
-          <div className="flex items-center gap-2 mb-4">
-            <Users className="w-4 h-4 text-blue-600" />
-            <h3 className="font-semibold text-gray-800 text-sm">Nhân viên phòng</h3>
-          </div>
-          <div className="space-y-3">
-            {staff.map((s) => (
-              <div key={s.name} className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 bg-blue-100 rounded-full flex items-center justify-center text-blue-600 font-bold text-xs">{s.name.charAt(0)}</div>
-                  <div>
-                    <div className="text-xs font-medium text-gray-800">{s.name}</div>
-                    <div className="text-[10px] text-gray-400">{s.task} đang xử lý · {s.completed} hoàn thành</div>
-                  </div>
-                </div>
-                <span className="text-xs font-semibold text-green-600 bg-green-50 px-2 py-0.5 rounded-full">{s.ontime}</span>
+      <motion.div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-5"
+        initial={{ x: 0, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ delay: 0.35 }}>
+        {[
+          { label: "Duyệt công văn đến", desc: `${waitApproveIn} văn bản đang chờ`, to: "/tp/approve-incoming", color: "bg-blue-600", urgent: waitApproveIn > 0 },
+          { label: "Duyệt công văn đi", desc: `${waitApproveOut} văn bản cần phê duyệt`, to: "/tp/approve-outgoing", color: "bg-indigo-600", urgent: waitApproveOut > 0 },
+          { label: "Phân công & Tiến độ", desc: "Xem & phân công chuyên viên", to: "/tp/team", color: "bg-teal-600", urgent: false },
+          { label: "Tra cứu văn bản", desc: "Tìm kiếm và xem chi tiết", to: "/tp/search", color: "bg-gray-600", urgent: false },
+        ].map((a, i) => (
+          <button key={i} onClick={() => navigate(a.to)}
+            className={`w-full ${a.color} text-white rounded-xl px-4 py-3.5 text-left hover:opacity-90 transition-opacity shadow-sm flex items-center gap-3 ${a.urgent ? "ring-2 ring-red-300 ring-offset-2" : ""}`}>
+            <div className="flex-1">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-semibold">{a.label}</span>
+                {a.urgent && <span className="text-xs bg-white/20 px-1.5 py-0.5 rounded-full">Khẩn</span>}
               </div>
-            ))}
-          </div>
-          <button onClick={() => navigate("/tp/team")}
-            className="mt-4 w-full text-xs text-blue-600 flex items-center justify-center gap-1 hover:underline">
-            Xem phân công chi tiết <ArrowRight className="w-3 h-3" />
+              <p className="text-xs text-white/70 mt-0.5">{a.desc}</p>
+            </div>
+            <ArrowRight className="w-4 h-4 flex-shrink-0 opacity-70" />
           </button>
-        </motion.div>
-      </div>
+        ))}
+      </motion.div>
 
       <motion.div className="bg-white rounded-xl border border-gray-200 overflow-hidden"
         initial={{ y: 15, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.45 }}>
@@ -118,7 +77,9 @@ export default function TPDashboard() {
             {pendingDocs.length > 0 && <PulseDot />}
             <h3 className="font-semibold text-gray-800 text-sm">Công văn đến chờ duyệt ({pendingDocs.length})</h3>
           </div>
-          <button onClick={() => navigate("/tp/approve-incoming")} className="text-xs text-blue-600 hover:underline">Xem tất cả</button>
+          <button onClick={() => navigate("/tp/approve-incoming")} className="text-xs text-blue-600 hover:underline flex items-center gap-1">
+            Xem tất cả <ArrowRight className="w-3 h-3" />
+          </button>
         </div>
         <table className="w-full text-sm">
           <thead>

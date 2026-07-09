@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { useNavigate } from "react-router";
 import { PulseDot } from "../shared/animations";
-import { CheckCircle, RotateCcw, Send, FileText, MessageSquare, ChevronDown } from "lucide-react";
+import { CheckCircle, RotateCcw, Send, FileText, MessageSquare, ChevronDown, PenTool } from "lucide-react";
 import {
   useDocuments, INBOUND_STATUS_LABELS, OUTBOUND_STATUS_LABELS, PRIORITY_LABELS
 } from "../../context/DocumentContext";
@@ -136,6 +137,7 @@ function InboundPanel({ doc, onClose }: { doc: InboundDoc; onClose: () => void }
 // ── Panel phê duyệt công văn đi ──────────────────────────────────────────────
 function OutboundPanel({ doc, onClose }: { doc: OutboundDoc; onClose: () => void }) {
   const { updateOutboundStatus } = useDocuments();
+  const navigate = useNavigate();
   const [note, setNote] = useState("");
   const [tab, setTab] = useState<"info" | "history">("info");
 
@@ -144,6 +146,7 @@ function OutboundPanel({ doc, onClose }: { doc: OutboundDoc; onClose: () => void
       { status: "CHO_KY_SO", actor: "Lãnh đạo", timestamp: now(), note: note || "Phê duyệt – ký số điện tử" },
       { ldNote: note, signMethod: "electronic" });
     onClose();
+    navigate("/ld/sign", { state: { docId: doc.id, refNo: doc.refNo, title: doc.title } });
   };
 
   const approvePaper = () => {
@@ -232,7 +235,7 @@ function OutboundPanel({ doc, onClose }: { doc: OutboundDoc; onClose: () => void
         <div className="p-4 border-t border-gray-100 space-y-2">
           <button onClick={approveElectronic}
             className="w-full flex items-center justify-center gap-2 bg-blue-600 text-white py-2.5 rounded-xl text-sm font-semibold hover:bg-blue-700">
-            <CheckCircle className="w-4 h-4" /> Duyệt → Ký số điện tử
+            <PenTool className="w-4 h-4" /> Duyệt & Chuyển sang Ký số
           </button>
           <button onClick={approvePaper}
             className="w-full flex items-center justify-center gap-2 bg-teal-600 text-white py-2.5 rounded-xl text-sm font-semibold hover:bg-teal-700">
