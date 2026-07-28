@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Save, Send, FileText, MessageSquare, User, ChevronDown } from "lucide-react";
+import { useNavigate } from "react-router";
 import { useDocuments, INBOUND_STATUS_LABELS, PRIORITY_LABELS } from "../../context/DocumentContext";
 import type { InboundDoc, InboundStatus } from "../../context/DocumentContext";
 
@@ -162,8 +163,8 @@ const FILTER_OPTIONS: { key: InboundStatus | "all"; label: string }[] = [
 ];
 
 export default function DeptIncoming() {
+  const navigate = useNavigate();
   const { inbound } = useDocuments();
-  const [selected, setSelected] = useState<InboundDoc | null>(null);
   const [filter, setFilter] = useState<InboundStatus | "all">("all");
 
   const relevantDocs = inbound.filter(d =>
@@ -220,7 +221,9 @@ export default function DeptIncoming() {
               </thead>
               <tbody>
                 {filtered.map(doc => (
-                  <tr key={doc.id} className={`border-t border-gray-50 hover:bg-gray-50/50 ${selected?.id === doc.id ? "bg-indigo-50/20" : ""}`}>
+                  <tr key={doc.id}
+                    onClick={() => navigate(`/vtpb/documents/incoming/${doc.id}`)}
+                    className="border-t border-gray-50 hover:bg-indigo-50/30 cursor-pointer transition-colors">
                     <td className="px-5 py-3 font-mono text-xs text-indigo-600 font-semibold">{doc.refNo}</td>
                     <td className="px-4 py-3">
                       <p className="text-xs font-medium text-gray-800 truncate max-w-[200px]">{doc.title}</p>
@@ -237,12 +240,10 @@ export default function DeptIncoming() {
                       </span>
                     </td>
                     <td className="px-4 py-3">
-                      {doc.current_status === "DA_CHUYEN_XU_LY" && (
-                        <button onClick={() => setSelected(prev => prev?.id === doc.id ? null : doc)}
-                          className="text-xs bg-indigo-600 text-white px-3 py-1.5 rounded-lg hover:bg-indigo-700 flex items-center gap-1">
-                          <Save className="w-3 h-3" /> Ghi sổ
-                        </button>
-                      )}
+                      <button onClick={event => { event.stopPropagation(); navigate(`/vtpb/documents/incoming/${doc.id}`); }}
+                        className="text-xs bg-indigo-600 text-white px-3 py-1.5 rounded-lg hover:bg-indigo-700 flex items-center gap-1">
+                        <Save className="w-3 h-3" /> {doc.current_status === "DA_CHUYEN_XU_LY" ? "Đọc & ghi sổ" : "Xem chi tiết"}
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -252,9 +253,6 @@ export default function DeptIncoming() {
         </div>
       </div>
 
-      <AnimatePresence>
-        {selected && <DocPanel key={selected.id} doc={selected} onClose={() => setSelected(null)} />}
-      </AnimatePresence>
     </div>
   );
 }
