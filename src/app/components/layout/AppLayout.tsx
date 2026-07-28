@@ -9,6 +9,7 @@ import {
   Camera, X, Send, Sparkles, MessageSquare
 } from "lucide-react";
 import { useRole, UserRole, ROLE_LABELS } from "../../context/RoleContext";
+import { useDocuments } from "../../context/DocumentContext";
 
 type NavItem = { to: string; icon: React.ReactNode; label: string; badge?: number };
 type NavGroup = { label: string; items: NavItem[] };
@@ -189,10 +190,13 @@ export default function AppLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, logout } = useRole();
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const { outbound } = useDocuments();
+  const [sidebarOpen, setSidebarOpen] = useState(() =>
+    typeof window === "undefined" ? true : window.innerWidth >= 768
+  );
   const [notifOpen, setNotifOpen] = useState(false);
   const [userOpen, setUserOpen] = useState(false);
-  const [darkMode, setDarkMode] = useState(false);
+  const [darkMode, setDarkMode] = useState(() => localStorage.getItem("eoffice-dark-mode") === "true");
   const [aiOpen, setAiOpen] = useState(false);
   const [avatar, setAvatar] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -201,11 +205,28 @@ export default function AppLayout() {
     if (!user) navigate("/");
   }, [user, navigate]);
 
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", darkMode);
+    localStorage.setItem("eoffice-dark-mode", String(darkMode));
+  }, [darkMode]);
+
+  useEffect(() => {
+    if (window.innerWidth < 768) setSidebarOpen(false);
+  }, [location.pathname]);
+
   if (!user) return null;
 
   const role = user.role;
   const rl = ROLE_LABELS[role];
-  const navGroups = NAV_CONFIG[role];
+  const pendingSignCount = outbound.filter(document => document.current_status === "CHO_KY_SO").length;
+  const navGroups = NAV_CONFIG[role].map(group => ({
+    ...group,
+    items: group.items.map(item =>
+      item.to === "/ld/sign" || item.to === "/tp/sign"
+        ? { ...item, badge: pendingSignCount || undefined }
+        : item
+    ),
+  }));
 
   const notifications = [
     { id: 1, text: "Công văn CV-2024/058 chờ phê duyệt", time: "5 phút trước", unread: true },
@@ -229,17 +250,29 @@ export default function AppLayout() {
   const iconBtnCls = darkMode ? "text-gray-300 hover:bg-gray-700" : "text-gray-500 hover:bg-gray-100";
 
   return (
-    <div className={`flex h-screen overflow-hidden`} style={{ backgroundColor: darkMode ? "#1f2937" : "#F8FAFC" }}>
+    <div className={`flex h-screen overflow-hidden ${darkMode ? "dark" : ""}`} style={{ backgroundColor: darkMode ? "#0f172a" : "#F8FAFC" }}>
       {/* SIDEBAR */}
       <AnimatePresence>
         {sidebarOpen && (
-          <motion.aside
-            className={`w-60 ${sidebarBg} text-white flex flex-col h-full z-30 flex-shrink-0`}
-            initial={{ x: -240, opacity: 0 }}
-            animate={{ x: 0, opacity: 1 }}
-            exit={{ x: -240, opacity: 0 }}
-            transition={{ duration: 0.22 }}
-          >
+          <>
+            <motion.button
+              key="sidebar-overlay"
+              type="button"
+              aria-label="Đóng menu"
+              className="fixed inset-0 z-20 bg-gray-950/55 backdrop-blur-[1px] md:hidden"
+              onClick={() => setSidebarOpen(false)}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+            />
+            <motion.aside
+              key="sidebar"
+              className={`fixed inset-y-0 left-0 md:relative md:inset-auto w-60 ${sidebarBg} text-white flex flex-col h-full z-30 flex-shrink-0`}
+              initial={{ x: -240, opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              exit={{ x: -240, opacity: 0 }}
+              transition={{ duration: 0.22 }}
+            >
             <div className="px-4 py-4 border-b border-gray-700/60 flex items-center gap-2.5">
               <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center flex-shrink-0">
                 <FileInput className="w-4 h-4 text-white" />
@@ -303,7 +336,8 @@ export default function AppLayout() {
                 </div>
               </button>
             </div>
-          </motion.aside>
+            </motion.aside>
+          </>
         )}
       </AnimatePresence>
 
@@ -315,7 +349,7 @@ export default function AppLayout() {
             <Menu className="w-5 h-5" />
           </button>
 
-          <div className={`flex items-center gap-2 border rounded-xl px-3 py-2 w-72 ${inputBg}`}>
+          <div className={`hidden lg:flex items-center gap-2 border rounded-xl px-3 py-2 w-72 ${inputBg}`}>
             <Search className="w-4 h-4 text-gray-400" />
             <input placeholder="Tìm kiếm công văn, quy trình..."
               className={`bg-transparent text-sm outline-none flex-1 ${darkMode ? "placeholder-gray-400 text-gray-100" : "placeholder-gray-400 text-gray-700"}`}
@@ -327,7 +361,7 @@ export default function AppLayout() {
           <span className={`hidden md:inline-flex text-xs font-semibold px-2.5 py-1 rounded-full ${rl.bg} ${rl.color}`}>{rl.label}</span>
 
           {/* Photo upload */}
-          <div className="relative">
+          <div className="relative hidden sm:block">
             <button onClick={() => fileRef.current?.click()}
               className={`p-2 rounded-lg ${iconBtnCls} transition-colors`}
               title="Tải ảnh đại diện">
@@ -337,7 +371,8 @@ export default function AppLayout() {
           </div>
 
           {/* Dark mode */}
-          <button onClick={() => setDarkMode(!darkMode)} className={`p-2 rounded-lg ${iconBtnCls} transition-colors`}>
+          <button onClick={() => setDarkMode(!darkMode)} className={`p-2 rounded-lg ${iconBtnCls} transition-colors`}
+            title={darkMode ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}>
             {darkMode ? <Sun className="w-4 h-4 text-yellow-400" /> : <Moon className="w-4 h-4" />}
           </button>
 
@@ -351,7 +386,7 @@ export default function AppLayout() {
           {/* Notifications */}
           <div className="relative">
             <button onClick={() => { setNotifOpen(!notifOpen); setUserOpen(false); setAiOpen(false); }}
-              className={`relative p-2 rounded-lg ${iconBtnCls}`}>
+              className={`relative p-2 rounded-lg ${iconBtnCls}`} title="Thông báo">
               <Bell className="w-5 h-5" />
               <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full border border-white" />
             </button>
@@ -372,7 +407,10 @@ export default function AppLayout() {
                       </div>
                     </div>
                   ))}
-                  <div className="px-4 py-2 text-center text-sm text-blue-600 hover:bg-gray-50 cursor-pointer">Xem tất cả</div>
+                  <button onClick={() => { setNotifOpen(false); navigate("/notifications"); }}
+                    className="w-full px-4 py-2.5 text-center text-sm text-blue-600 hover:bg-gray-50">
+                    Xem tất cả thông báo
+                  </button>
                 </motion.div>
               )}
             </AnimatePresence>
