@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Award, Search, Plus, AlertTriangle, CheckCircle, Clock, RefreshCw, Download, X } from "lucide-react";
+import { Award, Search, Plus, AlertTriangle, CheckCircle, Clock, RefreshCw, Download, X, Eye, LockKeyhole, CalendarPlus, ShieldCheck, KeyRound } from "lucide-react";
 
 interface Certificate {
   id: string;
@@ -28,7 +28,7 @@ const statusConfig: Record<Certificate["status"], { label: string; color: string
   active: { label: "Còn hiệu lực", color: "bg-green-100 text-green-700", icon: <CheckCircle className="w-3 h-3" /> },
   expiring: { label: "Sắp hết hạn", color: "bg-amber-100 text-amber-700", icon: <AlertTriangle className="w-3 h-3" /> },
   expired: { label: "Đã hết hạn", color: "bg-red-100 text-red-700", icon: <Clock className="w-3 h-3" /> },
-  revoked: { label: "Đã thu hồi", color: "bg-gray-100 text-gray-600", icon: <RefreshCw className="w-3 h-3" /> },
+  revoked: { label: "Đã khóa", color: "bg-gray-100 text-gray-600", icon: <LockKeyhole className="w-3 h-3" /> },
 };
 
 const DEPTS = ["Phòng CNTT", "KH-TC", "VTLT", "Nhân sự", "IT", "BGĐ", "Kế toán", "Hành chính"];
@@ -51,6 +51,14 @@ function addMonths(months: number) {
 
 function today() {
   return new Date().toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
+}
+
+function renewExpiry(currentExpiry: string, months: number) {
+  const [day, month, year] = currentExpiry.split("/").map(Number);
+  const expiry = new Date(year, month - 1, day);
+  const d = expiry.getTime() > Date.now() ? expiry : new Date();
+  d.setMonth(d.getMonth() + months);
+  return d.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 interface IssueForm {
@@ -192,11 +200,163 @@ function IssueCertModal({ onClose, onIssue }: { onClose: () => void; onIssue: (c
   );
 }
 
+function CertificateDetailModal({
+  certificate,
+  onClose,
+  onRenew,
+  onLock,
+}: {
+  certificate: Certificate;
+  onClose: () => void;
+  onRenew: () => void;
+  onLock: () => void;
+}) {
+  const config = statusConfig[certificate.status];
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
+      <motion.div initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.96 }}
+        className="relative bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden">
+        <div className="px-6 py-4 border-b border-gray-100 flex items-center gap-3">
+          <div className="w-11 h-11 rounded-xl bg-indigo-100 flex items-center justify-center">
+            <ShieldCheck className="w-5 h-5 text-indigo-600" />
+          </div>
+          <div className="flex-1">
+            <h2 className="font-bold text-gray-900">Chi tiết chứng thư số</h2>
+            <p className="text-xs text-gray-500 font-mono mt-0.5">{certificate.serial}</p>
+          </div>
+          <button onClick={onClose} className="p-1.5 rounded-lg text-gray-400 hover:bg-gray-100"><X className="w-4 h-4" /></button>
+        </div>
+        <div className="p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-gray-50 border border-gray-100 rounded-xl p-4 mb-5">
+            <div>
+              <p className="font-bold text-gray-900">{certificate.owner}</p>
+              <p className="text-xs text-gray-500 mt-0.5">{certificate.dept} · {certificate.provider}</p>
+            </div>
+            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${config.color}`}>
+              {config.icon} {config.label}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4 text-sm">
+            {[
+              ["Chủ sở hữu", certificate.owner],
+              ["Phòng ban", certificate.dept],
+              ["Số serial", certificate.serial],
+              ["Nhà cung cấp CA", certificate.provider],
+              ["Ngày cấp", certificate.issuedDate],
+              ["Ngày hết hạn", certificate.expiryDate],
+              ["Số lần sử dụng", `${certificate.usageCount} lần`],
+              ["Mục đích", certificate.purpose || "Chưa cập nhật"],
+            ].map(([label, value]) => (
+              <div key={label} className="border-b border-gray-100 pb-3">
+                <p className="text-xs text-gray-400">{label}</p>
+                <p className={`font-medium text-gray-800 mt-1 ${label === "Số serial" ? "font-mono text-indigo-600" : ""}`}>{value}</p>
+              </div>
+            ))}
+          </div>
+          <div className="mt-5 bg-blue-50 border border-blue-100 rounded-xl p-3 text-xs text-blue-700 flex items-start gap-2">
+            <KeyRound className="w-4 h-4 mt-0.5 shrink-0" />
+            Chứng thư được quản lý theo chính sách PKI của đơn vị. Mọi thao tác gia hạn hoặc khóa đều được ghi nhận trong nhật ký hệ thống.
+          </div>
+        </div>
+        <div className="px-6 pb-5 flex flex-wrap justify-end gap-2">
+          <button onClick={onClose} className="px-4 py-2 border border-gray-200 rounded-xl text-sm text-gray-600 hover:bg-gray-50">Đóng</button>
+          <button onClick={onRenew} className="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700 flex items-center gap-2">
+            <CalendarPlus className="w-4 h-4" /> Gia hạn
+          </button>
+          {certificate.status !== "revoked" && (
+            <button onClick={onLock} className="px-4 py-2 border border-red-200 text-red-600 rounded-xl text-sm font-semibold hover:bg-red-50 flex items-center gap-2">
+              <LockKeyhole className="w-4 h-4" /> Khóa chứng thư
+            </button>
+          )}
+        </div>
+      </motion.div>
+    </div>
+  );
+}
+
+function RenewCertificateModal({
+  certificate,
+  onClose,
+  onConfirm,
+}: {
+  certificate: Certificate;
+  onClose: () => void;
+  onConfirm: (months: number) => void;
+}) {
+  const [months, setMonths] = useState(12);
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/45 backdrop-blur-sm" onClick={onClose} />
+      <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }}
+        className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">
+        <div className="flex items-start justify-between gap-3">
+          <div><h2 className="font-bold text-gray-900">Gia hạn chứng thư</h2><p className="text-xs text-gray-500 mt-1">{certificate.owner} · {certificate.serial}</p></div>
+          <button onClick={onClose} className="p-1.5 text-gray-400 hover:bg-gray-100 rounded-lg"><X className="w-4 h-4" /></button>
+        </div>
+        <div className="bg-gray-50 border border-gray-100 rounded-xl p-3 mt-5 text-xs">
+          <div className="flex justify-between"><span className="text-gray-500">Hết hạn hiện tại</span><span className="font-semibold text-gray-800">{certificate.expiryDate}</span></div>
+          <div className="flex justify-between mt-2"><span className="text-gray-500">Hết hạn sau gia hạn</span><span className="font-semibold text-indigo-600">{renewExpiry(certificate.expiryDate, months)}</span></div>
+        </div>
+        <p className="text-xs font-semibold text-gray-700 mt-5 mb-2">Chọn thời gian gia hạn</p>
+        <div className="grid grid-cols-3 gap-2">
+          {VALIDITY_OPTIONS.map((option) => (
+            <button key={option.months} onClick={() => setMonths(option.months)}
+              className={`py-2 rounded-lg border text-xs font-semibold ${months === option.months ? "bg-indigo-600 text-white border-indigo-600" : "border-gray-200 text-gray-600 hover:border-indigo-300"}`}>
+              {option.label}
+            </button>
+          ))}
+        </div>
+        <div className="flex gap-2 mt-6">
+          <button onClick={onClose} className="flex-1 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-600">Hủy</button>
+          <button onClick={() => onConfirm(months)} className="flex-1 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-semibold">Xác nhận gia hạn</button>
+        </div>
+      </motion.div>
+    </div>
+  );
+}
+
+function LockCertificateModal({
+  certificate,
+  onClose,
+  onConfirm,
+}: {
+  certificate: Certificate;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/45 backdrop-blur-sm" onClick={onClose} />
+      <motion.div initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.96 }}
+        className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">
+        <div className="w-12 h-12 bg-red-100 rounded-xl flex items-center justify-center">
+          <LockKeyhole className="w-6 h-6 text-red-600" />
+        </div>
+        <h2 className="font-bold text-gray-900 mt-4">Khóa chứng thư số?</h2>
+        <p className="text-sm text-gray-500 mt-2 leading-relaxed">
+          Chứng thư của <strong className="text-gray-800">{certificate.owner}</strong> sẽ không thể dùng để ký số sau khi khóa.
+        </p>
+        <div className="bg-red-50 border border-red-100 rounded-xl p-3 mt-4 text-xs text-red-700">
+          Serial: <span className="font-mono font-semibold">{certificate.serial}</span>
+        </div>
+        <div className="flex gap-2 mt-6">
+          <button onClick={onClose} className="flex-1 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-600">Hủy</button>
+          <button onClick={onConfirm} className="flex-1 py-2.5 bg-red-600 text-white rounded-xl text-sm font-semibold">Khóa chứng thư</button>
+        </div>
+      </motion.div>
+    </div>
+  );
+}
+
 export default function CertificateManagement() {
   const [certs, setCerts] = useState<Certificate[]>(SEED);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Certificate["status"] | "all">("all");
   const [showIssue, setShowIssue] = useState(false);
+  const [selected, setSelected] = useState<Certificate | null>(null);
+  const [renewing, setRenewing] = useState<Certificate | null>(null);
+  const [locking, setLocking] = useState<Certificate | null>(null);
 
   const filtered = certs
     .filter(c => filter === "all" || c.status === filter)
@@ -207,7 +367,41 @@ export default function CertificateManagement() {
   return (
     <div className="p-6 max-w-7xl mx-auto">
       <AnimatePresence>
-        {showIssue && <IssueCertModal onClose={() => setShowIssue(false)} onIssue={cert => setCerts(cs => [cert, ...cs])} />}
+        {showIssue && <IssueCertModal key="issue-certificate" onClose={() => setShowIssue(false)} onIssue={cert => setCerts(cs => [cert, ...cs])} />}
+        {selected && (
+          <CertificateDetailModal
+            key={`certificate-detail-${selected.id}`}
+            certificate={selected}
+            onClose={() => setSelected(null)}
+            onRenew={() => setRenewing(selected)}
+            onLock={() => setLocking(selected)}
+          />
+        )}
+        {renewing && (
+          <RenewCertificateModal
+            key={`certificate-renew-${renewing.id}`}
+            certificate={renewing}
+            onClose={() => setRenewing(null)}
+            onConfirm={months => {
+              const expiryDate = renewExpiry(renewing.expiryDate, months);
+              setCerts(current => current.map(cert => cert.id === renewing.id ? { ...cert, expiryDate, status: "active" } : cert));
+              setSelected(current => current?.id === renewing.id ? { ...current, expiryDate, status: "active" } : current);
+              setRenewing(null);
+            }}
+          />
+        )}
+        {locking && (
+          <LockCertificateModal
+            key={`certificate-lock-${locking.id}`}
+            certificate={locking}
+            onClose={() => setLocking(null)}
+            onConfirm={() => {
+              setCerts(current => current.map(cert => cert.id === locking.id ? { ...cert, status: "revoked" } : cert));
+              setSelected(current => current?.id === locking.id ? { ...current, status: "revoked" } : current);
+              setLocking(null);
+            }}
+          />
+        )}
       </AnimatePresence>
 
       <motion.div className="mb-6" initial={{ y: -15, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
@@ -220,7 +414,7 @@ export default function CertificateManagement() {
           { label: "Còn hiệu lực", count: counts.active, color: "bg-green-100 text-green-600" },
           { label: "Sắp hết hạn", count: counts.expiring, color: "bg-amber-100 text-amber-600" },
           { label: "Đã hết hạn", count: counts.expired, color: "bg-red-100 text-red-600" },
-          { label: "Đã thu hồi", count: counts.revoked, color: "bg-gray-100 text-gray-600" },
+          { label: "Đã khóa", count: counts.revoked, color: "bg-gray-100 text-gray-600" },
         ].map((s, i) => (
           <motion.div key={s.label} className="bg-white rounded-xl border border-gray-200 p-4"
             initial={{ y: 15, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: i * 0.06 }}>
@@ -285,9 +479,19 @@ export default function CertificateManagement() {
                     </span>
                   </td>
                   <td className="px-4 py-3">
-                    <button className="p-1.5 rounded-lg hover:bg-blue-50 text-gray-400 hover:text-blue-600">
-                      <Download className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1">
+                      <button onClick={() => setSelected(cert)} className="p-1.5 rounded-lg hover:bg-blue-50 text-gray-400 hover:text-blue-600" title="Xem chi tiết">
+                        <Eye className="w-3.5 h-3.5" />
+                      </button>
+                      <button onClick={() => setRenewing(cert)} className="p-1.5 rounded-lg hover:bg-indigo-50 text-gray-400 hover:text-indigo-600" title="Gia hạn chứng thư">
+                        <CalendarPlus className="w-3.5 h-3.5" />
+                      </button>
+                      {cert.status !== "revoked" && (
+                        <button onClick={() => setLocking(cert)} className="p-1.5 rounded-lg hover:bg-red-50 text-gray-400 hover:text-red-600" title="Khóa chứng thư">
+                          <LockKeyhole className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               );
