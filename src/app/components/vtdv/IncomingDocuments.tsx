@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Search, Bot, CheckCircle, FileText, Clock, ChevronDown, Save, Send, X } from "lucide-react";
+import { useNavigate } from "react-router";
 import {
   useDocuments,
   INBOUND_STATUS_LABELS,
@@ -234,8 +235,8 @@ const FILTER_OPTIONS: { key: InboundStatus | "all"; label: string }[] = [
 ];
 
 export default function IncomingDocuments() {
+  const navigate = useNavigate();
   const { inbound } = useDocuments();
-  const [selected, setSelected] = useState<InboundDoc | null>(null);
   const [filter, setFilter] = useState<InboundStatus | "all">("all");
   const [search, setSearch] = useState("");
 
@@ -302,8 +303,8 @@ export default function IncomingDocuments() {
               </thead>
               <tbody>
                 {filtered.map(doc => (
-                  <tr key={doc.id} className={`border-t border-gray-50 hover:bg-gray-50/50 cursor-pointer ${selected?.id === doc.id ? "bg-blue-50/30" : ""}`}
-                    onClick={() => setSelected(prev => prev?.id === doc.id ? null : doc)}>
+                  <tr key={doc.id} className="border-t border-gray-50 hover:bg-blue-50/40 cursor-pointer group transition-colors"
+                    onClick={() => navigate(`/vtdv/documents/incoming/${doc.id}`)}>
                     <td className="px-5 py-3 font-mono text-xs text-blue-600 font-semibold">{doc.refNo}</td>
                     <td className="px-4 py-3">
                       <p className="text-xs font-medium text-gray-800 truncate max-w-[220px]">{doc.title}</p>
@@ -319,12 +320,10 @@ export default function IncomingDocuments() {
                       </span>
                     </td>
                     <td className="px-4 py-3">
-                      {(doc.current_status === "MOI_TIEP_NHAN" || doc.current_status === "CHO_NHAP_CHI_TIET" || doc.current_status === "CHO_OCR" || doc.current_status === "DA_OCR") && (
-                        <button onClick={e => { e.stopPropagation(); setSelected(prev => prev?.id === doc.id ? null : doc); }}
-                          className="text-xs bg-blue-600 text-white px-3 py-1.5 rounded-lg hover:bg-blue-700">
-                          Xử lý
-                        </button>
-                      )}
+                      <button onClick={e => { e.stopPropagation(); navigate(`/vtdv/documents/incoming/${doc.id}`); }}
+                        className="text-xs bg-blue-600 text-white px-3 py-1.5 rounded-lg hover:bg-blue-700">
+                        {["MOI_TIEP_NHAN", "CHO_NHAP_CHI_TIET", "CHO_OCR", "DA_OCR"].includes(doc.current_status) ? "Đọc & xử lý" : "Xem chi tiết"}
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -334,9 +333,6 @@ export default function IncomingDocuments() {
         </div>
       </div>
 
-      <AnimatePresence>
-        {selected && <DetailPanel key={selected.id} doc={selected} onClose={() => setSelected(null)} />}
-      </AnimatePresence>
     </div>
   );
 }

@@ -253,6 +253,7 @@ function OutboundPanel({ doc, onClose }: { doc: OutboundDoc; onClose: () => void
 
 // ── Main component ────────────────────────────────────────────────────────────
 export default function ApproveDocuments() {
+  const navigate = useNavigate();
   const { inbound, outbound } = useDocuments();
   const [activeTab, setActiveTab] = useState<"incoming" | "outgoing">("incoming");
   const [selectedIn, setSelectedIn] = useState<InboundDoc | null>(null);
@@ -326,7 +327,8 @@ export default function ApproveDocuments() {
                       <motion.tr key={doc.id}
                         initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }}
                         transition={{ delay: index * 0.04, duration: 0.3 }}
-                        className={`border-t border-gray-50 hover:bg-gray-50/50 ${selectedIn?.id === doc.id ? "bg-amber-50/30" : ""}`}>
+                        onClick={() => navigate(`/ld/documents/incoming/${doc.id}`)}
+                        className="border-t border-gray-50 hover:bg-amber-50/30 cursor-pointer transition-colors">
                         <td className="px-5 py-3 font-mono text-xs text-blue-600 font-semibold">{doc.refNo}</td>
                         <td className="px-4 py-3">
                           <p className="text-xs font-medium text-gray-800 truncate max-w-[200px]">{doc.title}</p>
@@ -342,12 +344,10 @@ export default function ApproveDocuments() {
                           </span>
                         </td>
                         <td className="px-4 py-3">
-                          {doc.current_status === "CHO_DUYET_LD" && (
-                            <button onClick={() => handleSelectIn(doc)}
-                              className="text-xs bg-amber-500 text-white px-3 py-1.5 rounded-lg hover:bg-amber-600 flex items-center gap-1">
-                              <CheckCircle className="w-3 h-3" /> Xem xét
-                            </button>
-                          )}
+                          <button onClick={event => { event.stopPropagation(); navigate(`/ld/documents/incoming/${doc.id}`); }}
+                            className={`text-xs px-3 py-1.5 rounded-lg flex items-center gap-1 ${doc.current_status === "CHO_DUYET_LD" ? "bg-amber-500 text-white hover:bg-amber-600" : "border border-gray-200 text-gray-600 hover:bg-gray-50"}`}>
+                            <CheckCircle className="w-3 h-3" /> {doc.current_status === "CHO_DUYET_LD" ? "Đọc & xem xét" : "Xem chi tiết"}
+                          </button>
                         </td>
                       </motion.tr>
                     ))}
@@ -379,7 +379,8 @@ export default function ApproveDocuments() {
                       <motion.tr key={doc.id}
                         initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }}
                         transition={{ delay: index * 0.04, duration: 0.3 }}
-                        className={`border-t border-gray-50 hover:bg-gray-50/50 ${selectedOut?.id === doc.id ? "bg-green-50/20" : ""}`}>
+                        onClick={() => navigate(`/ld/documents/outgoing/${doc.id}`)}
+                        className="border-t border-gray-50 hover:bg-green-50/30 cursor-pointer transition-colors">
                         <td className="px-5 py-3 font-mono text-xs text-green-600 font-semibold">{doc.refNo}</td>
                         <td className="px-4 py-3">
                           <p className="text-xs font-medium text-gray-800 truncate max-w-[200px]">{doc.title}</p>
@@ -395,12 +396,10 @@ export default function ApproveDocuments() {
                           </span>
                         </td>
                         <td className="px-4 py-3">
-                          {doc.current_status === "CHO_DUYET_DON_VI" && (
-                            <button onClick={() => handleSelectOut(doc)}
-                              className="text-xs bg-green-600 text-white px-3 py-1.5 rounded-lg hover:bg-green-700 flex items-center gap-1">
-                              <CheckCircle className="w-3 h-3" /> Xem xét
-                            </button>
-                          )}
+                          <button onClick={event => { event.stopPropagation(); navigate(`/ld/documents/outgoing/${doc.id}`); }}
+                            className={`text-xs px-3 py-1.5 rounded-lg flex items-center gap-1 ${doc.current_status === "CHO_DUYET_DON_VI" ? "bg-green-600 text-white hover:bg-green-700" : "border border-gray-200 text-gray-600 hover:bg-gray-50"}`}>
+                            <CheckCircle className="w-3 h-3" /> {doc.current_status === "CHO_DUYET_DON_VI" ? "Đọc & xem xét" : "Xem chi tiết"}
+                          </button>
                         </td>
                       </motion.tr>
                     ))}
@@ -412,10 +411,6 @@ export default function ApproveDocuments() {
         </div>
       </div>
 
-      <AnimatePresence>
-        {selectedIn && <InboundPanel key={selectedIn.id} doc={selectedIn} onClose={() => setSelectedIn(null)} />}
-        {selectedOut && <OutboundPanel key={selectedOut.id} doc={selectedOut} onClose={() => setSelectedOut(null)} />}
-      </AnimatePresence>
     </div>
   );
 }

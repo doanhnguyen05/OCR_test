@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Search, Filter, FileText, Calendar, User, X, ArrowLeft, Download, Eye, Building2, Clock } from "lucide-react";
+import { DocumentPaper } from "../documents/DocumentDetailPage";
 
 interface SearchResult {
   id: string;
@@ -75,6 +76,8 @@ const typeColor: Record<string, string> = {
 };
 
 function DocDetailPanel({ doc, onClose }: { doc: SearchResult; onClose: () => void }) {
+  const [showFullDocument, setShowFullDocument] = useState(false);
+
   return (
     <motion.div key="detail" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}>
       <div className="mb-4 flex items-center gap-2">
@@ -140,11 +143,23 @@ function DocDetailPanel({ doc, onClose }: { doc: SearchResult; onClose: () => vo
                 <Eye className="w-4 h-4 text-gray-500" />
                 <span className="font-semibold text-gray-800 text-sm">Xem văn bản</span>
               </div>
-              <button className="flex items-center gap-1.5 text-xs text-blue-600 hover:underline">
-                <Download className="w-3.5 h-3.5" /> Tải xuống
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setShowFullDocument(true)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-semibold hover:bg-blue-700"
+                >
+                  <Eye className="w-3.5 h-3.5" /> Xem toàn văn
+                </button>
+                <button className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-blue-600 hover:bg-blue-50 rounded-lg">
+                  <Download className="w-3.5 h-3.5" /> Tải xuống
+                </button>
+              </div>
             </div>
-            <div className="p-6 bg-gray-50 min-h-64 flex items-center justify-center">
+            <button
+              onClick={() => setShowFullDocument(true)}
+              className="p-6 bg-gray-50 min-h-64 w-full flex items-center justify-center text-left group"
+              title={`Mở toàn văn ${doc.docNo}`}
+            >
               <div className="bg-white border border-gray-200 shadow-sm rounded-lg p-8 w-full max-w-md text-xs font-mono text-gray-600 space-y-2 leading-relaxed">
                 <div className="text-center font-bold text-sm">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
                 <div className="text-center">Độc lập - Tự do - Hạnh phúc</div>
@@ -156,9 +171,9 @@ function DocDetailPanel({ doc, onClose }: { doc: SearchResult; onClose: () => vo
                 <div className="text-right text-gray-500">Ngày {doc.date}</div>
                 <div className="text-center font-bold mt-3">{doc.type.toUpperCase()}</div>
                 <div className="text-center text-gray-500">Về việc: {doc.title}</div>
-                <div className="mt-3 text-gray-400">Nội dung chi tiết xem trong file đính kèm...</div>
+                <div className="mt-3 text-blue-600 font-sans font-semibold text-center group-hover:underline">Bấm để đọc toàn bộ nội dung văn bản</div>
               </div>
-            </div>
+            </button>
           </div>
         </div>
 
@@ -167,6 +182,12 @@ function DocDetailPanel({ doc, onClose }: { doc: SearchResult; onClose: () => vo
           <div className="bg-white rounded-2xl border border-gray-200 p-5">
             <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Thao tác</p>
             <div className="space-y-2">
+              <button
+                onClick={() => setShowFullDocument(true)}
+                className="w-full flex items-center gap-2 px-3 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-medium hover:bg-blue-700"
+              >
+                <Eye className="w-4 h-4" /> Xem toàn văn
+              </button>
               <button className="w-full flex items-center gap-2 px-3 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-medium hover:bg-blue-700">
                 <Download className="w-4 h-4" /> Tải xuống PDF
               </button>
@@ -199,6 +220,112 @@ function DocDetailPanel({ doc, onClose }: { doc: SearchResult; onClose: () => vo
           </div>
         </div>
       </div>
+
+      {showFullDocument && (
+        <div className="document-reader-shell fixed inset-0 z-50 bg-gray-100 overflow-y-auto">
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="min-h-full">
+            <div className="document-reader-header sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-gray-200 shadow-sm">
+              <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-3 flex items-center gap-3">
+                <button
+                  onClick={() => setShowFullDocument(false)}
+                  className="flex items-center gap-1.5 px-2.5 py-2 text-gray-500 hover:text-gray-800 hover:bg-gray-100 rounded-xl text-sm"
+                >
+                  <ArrowLeft className="w-4 h-4" /> <span className="hidden sm:inline">Quay lại chi tiết</span>
+                </button>
+                <div className="w-px h-8 bg-gray-200" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <p className="text-xs font-mono font-semibold text-blue-600">{doc.docNo}</p>
+                    <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${doc.status === "Hoàn thành" ? "bg-green-100 text-green-700" : doc.status.includes("Chờ") ? "bg-yellow-100 text-yellow-700" : "bg-blue-100 text-blue-700"}`}>
+                      {doc.status}
+                    </span>
+                  </div>
+                  <h2 className="font-bold text-gray-900 mt-0.5 truncate">{doc.title}</h2>
+                </div>
+                <button className="hidden sm:flex items-center gap-2 px-3.5 py-2 border border-gray-200 text-gray-600 rounded-xl text-sm font-medium hover:bg-gray-50">
+                  <Download className="w-4 h-4" /> Tải xuống
+                </button>
+                <button
+                  onClick={() => setShowFullDocument(false)}
+                  className="p-2 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-xl"
+                  title="Đóng trang đọc văn bản"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-6 items-start">
+              <DocumentPaper
+                refNo={doc.docNo}
+                title={doc.title}
+                issuer={doc.from}
+                date={doc.date}
+                type={doc.type}
+                summary={doc.summary || `Nội dung chi tiết của văn bản ${doc.docNo}.`}
+              />
+
+              <aside className="space-y-4 xl:sticky xl:top-24">
+                <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm">
+                  <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-4">Thông tin văn bản</p>
+                  <div className="space-y-3 text-sm">
+                    <div className="flex gap-2">
+                      <FileText className="w-4 h-4 text-gray-400 mt-0.5 shrink-0" />
+                      <div><p className="text-xs text-gray-400">Số hiệu · Loại</p><p className="font-medium text-gray-800">{doc.docNo} · {doc.type}</p></div>
+                    </div>
+                    <div className="flex gap-2">
+                      <Building2 className="w-4 h-4 text-gray-400 mt-0.5 shrink-0" />
+                      <div><p className="text-xs text-gray-400">Cơ quan gửi</p><p className="font-medium text-gray-800">{doc.from}</p></div>
+                    </div>
+                    <div className="flex gap-2">
+                      <Calendar className="w-4 h-4 text-gray-400 mt-0.5 shrink-0" />
+                      <div><p className="text-xs text-gray-400">Ngày văn bản</p><p className="font-medium text-gray-800">{doc.date}</p></div>
+                    </div>
+                    <div className="flex gap-2">
+                      <Building2 className="w-4 h-4 text-gray-400 mt-0.5 shrink-0" />
+                      <div><p className="text-xs text-gray-400">Đơn vị xử lý</p><p className="font-medium text-gray-800">{doc.dept}</p></div>
+                    </div>
+                    {doc.signer && (
+                      <div className="flex gap-2">
+                        <User className="w-4 h-4 text-gray-400 mt-0.5 shrink-0" />
+                        <div><p className="text-xs text-gray-400">Người ký</p><p className="font-medium text-gray-800">{doc.signer}</p></div>
+                      </div>
+                    )}
+                    {doc.pages && (
+                      <div className="flex gap-2">
+                        <FileText className="w-4 h-4 text-gray-400 mt-0.5 shrink-0" />
+                        <div><p className="text-xs text-gray-400">Độ dài</p><p className="font-medium text-gray-800">{doc.pages} trang</p></div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm">
+                  <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Lịch sử xử lý</p>
+                  <div className="space-y-3">
+                    {[
+                      { action: "Tiếp nhận văn bản", who: "Văn thư đơn vị", time: doc.date, done: true },
+                      { action: "OCR và nhập metadata", who: "Hệ thống AI", time: doc.date, done: true },
+                      { action: "Chuyển lãnh đạo duyệt", who: "Văn thư đơn vị", time: doc.date, done: doc.status !== "Đang xử lý" },
+                      { action: "Phê duyệt & Giao xử lý", who: "Lãnh đạo", time: "—", done: doc.status === "Hoàn thành" },
+                    ].map((history, index) => (
+                      <div key={index} className="flex items-start gap-2.5">
+                        <div className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${history.done ? "bg-green-100" : "bg-gray-100"}`}>
+                          {history.done ? <div className="w-2 h-2 bg-green-500 rounded-full" /> : <Clock className="w-3 h-3 text-gray-400" />}
+                        </div>
+                        <div>
+                          <p className={`text-xs font-medium ${history.done ? "text-gray-800" : "text-gray-400"}`}>{history.action}</p>
+                          <p className="text-[10px] text-gray-400">{history.who} · {history.time}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </aside>
+            </div>
+          </motion.div>
+        </div>
+      )}
     </motion.div>
   );
 }
@@ -210,14 +337,18 @@ export default function SearchSystem() {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [showFilters, setShowFilters] = useState(false);
-  const [searched, setSearched] = useState(false);
+  const [searched, setSearched] = useState(true);
   const [selectedDoc, setSelectedDoc] = useState<SearchResult | null>(null);
 
   const results = ALL_DOCS.filter(d => {
     const matchQuery = !query || d.title.toLowerCase().includes(query.toLowerCase()) || d.docNo.toLowerCase().includes(query.toLowerCase()) || d.from.toLowerCase().includes(query.toLowerCase()) || (d.signer || "").toLowerCase().includes(query.toLowerCase());
     const matchType = typeFilter === "Tất cả" || d.type === typeFilter;
     const matchStatus = statusFilter === "Tất cả" || d.status === statusFilter;
-    return matchQuery && matchType && matchStatus;
+    const [day, month, year] = d.date.split("/");
+    const normalizedDate = `${year}-${month}-${day}`;
+    const matchDateFrom = !dateFrom || normalizedDate >= dateFrom;
+    const matchDateTo = !dateTo || normalizedDate <= dateTo;
+    return matchQuery && matchType && matchStatus && matchDateFrom && matchDateTo;
   });
 
   const doSearch = () => { setSearched(true); setSelectedDoc(null); };
@@ -226,7 +357,7 @@ export default function SearchSystem() {
     <div className="p-6 max-w-5xl mx-auto">
       <motion.div className="mb-6" initial={{ y: -15, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
         <h1 className="text-xl font-bold text-gray-900">Tra cứu văn bản</h1>
-        <p className="text-gray-500 text-sm mt-0.5">Tìm kiếm theo số công văn, trích yếu, loại VB, người ký, phòng ban, ngày — Bấm vào văn bản để xem chi tiết</p>
+        <p className="text-gray-500 text-sm mt-0.5">Danh sách hiển thị tự động và cập nhật ngay khi nhập từ khóa hoặc thay đổi bộ lọc</p>
       </motion.div>
 
       {/* Search bar */}
@@ -243,8 +374,9 @@ export default function SearchSystem() {
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border text-sm font-medium transition-colors ${showFilters ? "border-blue-400 bg-blue-50 text-blue-700" : "border-gray-200 text-gray-600 hover:bg-gray-50"}`}>
             <Filter className="w-4 h-4" /> Bộ lọc
           </button>
-          <button onClick={doSearch} className="bg-blue-600 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-blue-700">
-            Tìm kiếm
+          <button onClick={() => { setQuery(""); setTypeFilter("Tất cả"); setStatusFilter("Tất cả"); setDateFrom(""); setDateTo(""); setSelectedDoc(null); }}
+            className="bg-blue-600 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-blue-700">
+            Xem tất cả
           </button>
         </div>
 
@@ -290,8 +422,8 @@ export default function SearchSystem() {
           <motion.div key="results" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
             <div className="flex items-center justify-between mb-3">
               <p className="text-sm text-gray-600">Tìm thấy <span className="font-semibold text-gray-900">{results.length}</span> văn bản · Bấm vào dòng để xem chi tiết</p>
-              {(query || typeFilter !== "Tất cả" || statusFilter !== "Tất cả") && (
-                <button onClick={() => { setQuery(""); setTypeFilter("Tất cả"); setStatusFilter("Tất cả"); setSearched(false); }}
+              {(query || typeFilter !== "Tất cả" || statusFilter !== "Tất cả" || dateFrom || dateTo) && (
+                <button onClick={() => { setQuery(""); setTypeFilter("Tất cả"); setStatusFilter("Tất cả"); setDateFrom(""); setDateTo(""); setSearched(true); }}
                   className="text-xs text-gray-400 hover:text-gray-600 flex items-center gap-1">
                   <X className="w-3 h-3" /> Xóa bộ lọc
                 </button>

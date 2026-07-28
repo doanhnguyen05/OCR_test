@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Send, FileText, MessageSquare, Package, CheckCircle, Plus, Search, X } from "lucide-react";
+import { useNavigate } from "react-router";
 import { useDocuments, OUTBOUND_STATUS_LABELS } from "../../context/DocumentContext";
 import type { OutboundDoc, OutboundStatus } from "../../context/DocumentContext";
 
@@ -153,8 +154,8 @@ const FILTER_TABS: { key: OutboundStatus | "all"; label: string }[] = [
 ];
 
 export default function OutgoingDocuments() {
+  const navigate = useNavigate();
   const { outbound } = useDocuments();
-  const [selected, setSelected] = useState<OutboundDoc | null>(null);
   const [filter, setFilter] = useState<OutboundStatus | "all">("all");
   const [search, setSearch] = useState("");
 
@@ -229,7 +230,9 @@ export default function OutgoingDocuments() {
                 {filtered.map(doc => {
                   const action = getAction(doc);
                   return (
-                    <tr key={doc.id} className={`border-t border-gray-50 hover:bg-gray-50/50 ${selected?.id === doc.id ? "bg-teal-50/20" : ""}`}>
+                    <tr key={doc.id}
+                      onClick={() => navigate(`/vtdv/documents/outgoing/${doc.id}`)}
+                      className="border-t border-gray-50 hover:bg-teal-50/30 cursor-pointer transition-colors">
                       <td className="px-5 py-3 font-mono text-xs text-teal-600 font-semibold">{doc.refNo}</td>
                       <td className="px-4 py-3">
                         <p className="text-xs font-medium text-gray-800 truncate max-w-[180px]">{doc.title}</p>
@@ -246,15 +249,13 @@ export default function OutgoingDocuments() {
                         </span>
                       </td>
                       <td className="px-4 py-3">
-                        {action && (
-                          <button onClick={() => setSelected(prev => prev?.id === doc.id ? null : doc)}
-                            className={`text-xs px-3 py-1.5 rounded-lg flex items-center gap-1 font-medium ${action.btnClass}`}>
-                            {doc.current_status === "DA_PHAT_HANH"
-                              ? <><Send className="w-3 h-3" /> {action.label}</>
-                              : <><Package className="w-3 h-3" /> {action.label}</>
-                            }
-                          </button>
-                        )}
+                        <button onClick={event => { event.stopPropagation(); navigate(`/vtdv/documents/outgoing/${doc.id}`); }}
+                          className={`text-xs px-3 py-1.5 rounded-lg flex items-center gap-1 font-medium ${action?.btnClass || "border border-gray-200 text-gray-600 hover:bg-gray-50"}`}>
+                          {doc.current_status === "DA_PHAT_HANH"
+                            ? <><Send className="w-3 h-3" /> {action?.label || "Xem chi tiết"}</>
+                            : <><Package className="w-3 h-3" /> {action?.label || "Xem chi tiết"}</>
+                          }
+                        </button>
                       </td>
                     </tr>
                   );
@@ -265,9 +266,6 @@ export default function OutgoingDocuments() {
         </div>
       </div>
 
-      <AnimatePresence>
-        {selected && <DocPanel key={selected.id} doc={selected} onClose={() => setSelected(null)} />}
-      </AnimatePresence>
     </div>
   );
 }

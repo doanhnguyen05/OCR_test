@@ -2,6 +2,7 @@ import { useState, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Upload, FileText, Bot, CheckCircle, ArrowRight, X, Edit3, Eye } from "lucide-react";
 import { useNavigate } from "react-router";
+import { DocumentPaper } from "../documents/DocumentDetailPage";
 
 type Step = "upload" | "ocr" | "metadata" | "confirm";
 
@@ -116,14 +117,14 @@ export default function ReceiveDocument() {
   }
 
   return (
-    <div className="p-6 max-w-6xl mx-auto">
-      <motion.div className="mb-6" initial={{ y: -15, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
+    <div className="receive-document-page p-4 sm:p-6 max-w-[1500px] mx-auto">
+      <motion.div className="mb-6 text-center max-w-2xl mx-auto" initial={{ y: -15, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
         <h1 className="text-xl font-bold text-gray-900">Tiếp nhận công văn</h1>
         <p className="text-gray-500 text-sm mt-0.5">Tải lên → OCR AI → Nhập metadata → Ghi sổ</p>
       </motion.div>
 
       {/* Step indicator */}
-      <div className="flex items-center mb-8 max-w-xl">
+      <div className="flex items-center mb-8 max-w-3xl mx-auto">
         {STEPS.map((s, i) => (
           <div key={s.id} className="flex items-center flex-1">
             <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-all ${i < stepIdx ? "bg-green-500 text-white" : i === stepIdx ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-400"}`}>
@@ -138,8 +139,8 @@ export default function ReceiveDocument() {
       <AnimatePresence mode="wait">
         {/* STEP 1: Upload */}
         {step === "upload" && (
-          <motion.div key="upload" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="max-w-xl">
-            <div className="border-2 border-dashed border-gray-300 rounded-2xl p-12 text-center hover:border-blue-400 transition-colors cursor-pointer"
+          <motion.div key="upload" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="max-w-2xl mx-auto">
+            <div className="receive-panel bg-white border-2 border-dashed border-gray-300 rounded-2xl p-12 text-center hover:border-blue-400 transition-colors cursor-pointer"
               onDragOver={e => e.preventDefault()} onDrop={handleFileDrop} onClick={handleFileSelect}>
               <div className="w-14 h-14 bg-blue-50 rounded-2xl flex items-center justify-center mx-auto mb-4">
                 <Upload className="w-7 h-7 text-blue-600" />
@@ -153,8 +154,8 @@ export default function ReceiveDocument() {
 
         {/* STEP 2: OCR AI */}
         {step === "ocr" && (
-          <motion.div key="ocr" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="max-w-xl">
-            <div className="bg-white rounded-2xl border border-gray-200 p-6">
+          <motion.div key="ocr" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="max-w-2xl mx-auto">
+            <div className="receive-panel bg-white rounded-2xl border border-gray-200 p-6">
               <div className="flex items-center gap-3 mb-5 p-3 bg-gray-50 rounded-xl">
                 <FileText className="w-5 h-5 text-blue-600" />
                 <div>
@@ -212,19 +213,19 @@ export default function ReceiveDocument() {
         {/* STEP 3: Metadata with side-by-side preview */}
         {step === "metadata" && (
           <motion.div key="metadata" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}>
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.15fr)_minmax(420px,0.85fr)] gap-5 items-start">
               {/* Left: Document preview */}
-              <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden flex flex-col">
-                <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
+              <div className="receive-panel bg-white rounded-2xl border border-gray-200 overflow-hidden flex flex-col min-w-0 xl:h-[780px]">
+                <div className="px-4 py-3 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                  <div className="flex items-center gap-2 min-w-0">
                     <Eye className="w-4 h-4 text-gray-500" />
-                    <span className="font-semibold text-gray-800 text-sm">Xem văn bản gốc</span>
-                    <span className="text-xs text-gray-400">({fileName})</span>
+                    <span className="font-semibold text-gray-800 text-sm shrink-0">Xem văn bản gốc</span>
+                    <span className="text-xs text-gray-400 truncate">({fileName})</span>
                   </div>
-                  <div className="flex items-center gap-1 bg-gray-100 rounded-lg p-0.5">
+                  <div className="receive-tab-bar flex items-center gap-1 bg-gray-100 rounded-lg p-0.5 shrink-0">
                     <button onClick={() => setPreviewTab("preview")}
                       className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all ${previewTab === "preview" ? "bg-white shadow-sm text-gray-800" : "text-gray-500"}`}>
-                      Hình ảnh
+                      Toàn văn
                     </button>
                     <button onClick={() => setPreviewTab("text")}
                       className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all ${previewTab === "text" ? "bg-white shadow-sm text-gray-800" : "text-gray-500"}`}>
@@ -232,27 +233,18 @@ export default function ReceiveDocument() {
                     </button>
                   </div>
                 </div>
-                <div className="flex-1 p-4 overflow-y-auto" style={{ minHeight: 420 }}>
+                <div className="receive-document-viewer flex-1 p-3 sm:p-5 overflow-auto bg-gray-100 min-h-[720px] xl:min-h-0">
                   {previewTab === "preview" ? (
-                    <div className="bg-gray-50 rounded-xl p-6 border border-gray-200 h-full flex flex-col items-center justify-center">
-                      <div className="w-full max-w-sm bg-white border border-gray-300 shadow-sm rounded p-6 text-xs font-mono leading-relaxed text-gray-700 space-y-2">
-                        <div className="text-center text-xs font-bold">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
-                        <div className="text-center text-xs">Độc lập - Tự do - Hạnh phúc</div>
-                        <div className="text-center text-gray-400">━━━━━━━━━━━━━━━━━━━━━━</div>
-                        <div className="flex justify-between">
-                          <span className="font-semibold">BỘ TT&TT</span>
-                          <span>Số: 45/2024/CV-BTTTT</span>
-                        </div>
-                        <div className="text-right text-gray-500">Hà Nội, ngày 10/06/2024</div>
-                        <div className="text-center font-bold mt-2">CÔNG VĂN</div>
-                        <div className="text-center text-gray-600">Về việc hướng dẫn triển khai PMQLVB</div>
-                        <div className="mt-3 text-gray-500">Kính gửi: Sở TT&TT các tỉnh, thành phố...</div>
-                        <div className="text-gray-400">Căn cứ Nghị định số 30/2020/NĐ-CP...</div>
-                      </div>
-                      <p className="text-xs text-gray-400 mt-3 text-center">Xem trước trang 1/4</p>
-                    </div>
+                    <DocumentPaper
+                      refNo={form.docNo || "45/2024/CV-BTTTT"}
+                      title={form.subject || "Hướng dẫn triển khai phần mềm quản lý văn bản điện tử"}
+                      issuer={form.from || "Bộ Thông tin và Truyền thông"}
+                      date={form.date || "10/06/2024"}
+                      type={form.type || "Công văn"}
+                      summary="Hướng dẫn các cơ quan, đơn vị triển khai phần mềm quản lý văn bản điện tử, chuẩn hóa quy trình xử lý hồ sơ và bảo đảm kết nối, chia sẻ dữ liệu theo quy định."
+                    />
                   ) : (
-                    <div className="bg-gray-50 border border-gray-200 rounded-xl p-4 font-mono text-xs text-gray-700 whitespace-pre-line leading-relaxed h-full overflow-y-auto">
+                    <div className="receive-ocr-text bg-white border border-gray-200 rounded-xl p-5 sm:p-6 font-mono text-xs text-gray-700 whitespace-pre-line leading-relaxed min-h-[680px]">
                       <div className="flex items-center gap-1.5 mb-3 pb-2 border-b border-gray-200">
                         <div className="w-2 h-2 bg-green-500 rounded-full" />
                         <span className="text-green-700 font-semibold">Độ chính xác OCR: 94%</span>
@@ -264,13 +256,13 @@ export default function ReceiveDocument() {
               </div>
 
               {/* Right: Metadata form */}
-              <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden flex flex-col">
+              <div className="receive-panel bg-white rounded-2xl border border-gray-200 overflow-hidden flex flex-col xl:sticky xl:top-4 xl:h-[780px]">
                 <div className="px-4 py-3 border-b border-gray-100 flex items-center gap-2">
                   <Edit3 className="w-4 h-4 text-blue-600" />
                   <span className="font-semibold text-gray-800 text-sm">Kiểm tra & Chỉnh sửa Metadata</span>
                   <span className="ml-auto text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full font-medium">AI đã điền</span>
                 </div>
-                <div className="flex-1 p-5 overflow-y-auto space-y-4">
+                <div className="receive-metadata-form flex-1 p-5 overflow-y-auto space-y-4">
                   <div>
                     <label className="text-xs font-semibold text-gray-700 mb-1.5 block">Số hiệu văn bản <span className="text-red-500">*</span></label>
                     <input value={form.docNo} onChange={e => setForm(f => ({ ...f, docNo: e.target.value }))}
@@ -330,8 +322,8 @@ export default function ReceiveDocument() {
 
         {/* STEP 4: Confirm */}
         {step === "confirm" && (
-          <motion.div key="confirm" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="max-w-xl">
-            <div className="bg-white rounded-2xl border border-gray-200 p-6">
+          <motion.div key="confirm" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="max-w-2xl mx-auto">
+            <div className="receive-panel bg-white rounded-2xl border border-gray-200 p-6">
               <h3 className="font-semibold text-gray-900 mb-4">Xác nhận & Ghi sổ tiếp nhận</h3>
               <div className="bg-blue-50 border border-blue-100 rounded-xl p-4 mb-4 space-y-2">
                 {[

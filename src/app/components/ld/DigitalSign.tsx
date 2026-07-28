@@ -4,8 +4,11 @@ import { motion, AnimatePresence } from "motion/react";
 import {
   PenTool, Upload, Type, Star, ChevronLeft, ChevronRight,
   ZoomIn, ZoomOut, X, CheckCircle, RotateCcw,
-  Download, Shield, AlertCircle, Move, ArrowLeft
+  Download, Shield, AlertCircle, Move, ArrowLeft,
+  FileText, Inbox, CalendarDays, User, Building2
 } from "lucide-react";
+import { useDocuments } from "../../context/DocumentContext";
+import type { OutboundDoc } from "../../context/DocumentContext";
 
 type SignMethod = "draw" | "upload" | "saved" | "text";
 type SignMode = "visual" | "digital";
@@ -16,30 +19,47 @@ const SAVED_SIGS = [
   { id: 2, name: "Chữ ký viết tắt", default: false },
 ];
 
-const PDF_LINES = [
-  "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM",
-  "Độc lập - Tự do - Hạnh phúc",
-  "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
-  "", "SỐ: CV-2024/058", "Hà Nội, ngày 10 tháng 6 năm 2024",
-  "", "CÔNG VĂN", "V/v: Triển khai hệ thống chữ ký số tại đơn vị",
-  "", "Kính gửi: Trưởng các phòng ban trực thuộc",
-  "", "Căn cứ Nghị định 30/2020/NĐ-CP ngày 05/3/2020 của Chính phủ về công tác",
-  "văn thư; Thực hiện kế hoạch chuyển đổi số năm 2024 của đơn vị:",
-  "", "I. MỤC ĐÍCH", "Triển khai hệ thống chữ ký số để nâng cao hiệu quả công tác",
-  "văn thư và đảm bảo giá trị pháp lý của văn bản điện tử.",
-  "", "II. YÊU CẦU", "1. Tất cả văn bản đi phải có chữ ký số hợp lệ.",
-  "2. Triển khai trước 31/08/2024.", "3. Báo cáo kết quả về Văn phòng Sở.",
-  "", "III. TỔ CHỨC THỰC HIỆN",
-  "Trưởng các phòng ban chịu trách nhiệm triển khai tại đơn vị mình.",
-  "", "", "", "",
-  "                                    GIÁM ĐỐC",
-];
-
 type PlacedSig = { id: number; x: number; y: number; w: number; h: number };
+
+function createPdfLines(document: OutboundDoc) {
+  return [
+    "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM",
+    "Độc lập - Tự do - Hạnh phúc",
+    "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+    "",
+    `SỐ: ${document.refNo}`,
+    `Ngày ${document.date}`,
+    "",
+    document.type.toUpperCase(),
+    `V/v: ${document.title}`,
+    "",
+    `Kính gửi: ${document.recipient}`,
+    "",
+    "Căn cứ Nghị định 30/2020/NĐ-CP ngày 05/3/2020 của Chính phủ về công tác",
+    "văn thư; Thực hiện kế hoạch công tác và chương trình chuyển đổi số của đơn vị:",
+    "",
+    "I. NỘI DUNG",
+    document.summary,
+    "",
+    "II. YÊU CẦU THỰC HIỆN",
+    "1. Các đơn vị liên quan chủ động phối hợp và triển khai đúng tiến độ.",
+    "2. Kết quả thực hiện được cập nhật trên hệ thống quản lý văn bản.",
+    "3. Báo cáo các khó khăn, vướng mắc để được xem xét, giải quyết.",
+    "",
+    "III. TỔ CHỨC THỰC HIỆN",
+    "Thủ trưởng các đơn vị chịu trách nhiệm phổ biến và tổ chức thực hiện.",
+    "",
+    "",
+    "",
+    "                                    GIÁM ĐỐC",
+  ];
+}
 
 export default function DigitalSign() {
   const location = useLocation();
+  const { outbound, updateOutboundStatus } = useDocuments();
   const fromApprove = location.state as { docId?: string; refNo?: string; title?: string } | null;
+  const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
   const [mode, setMode] = useState<SignMode>("visual");
   const [method, setMethod] = useState<SignMethod>("saved");
   const [selectedFont, setSelectedFont] = useState(FONTS[0]);
@@ -55,6 +75,9 @@ export default function DigitalSign() {
   const lastPos = useRef<{ x: number; y: number } | null>(null);
   const pdfRef = useRef<HTMLDivElement>(null);
   const PAGES = 2;
+  const pendingDocuments = outbound.filter(document => document.current_status === "CHO_KY_SO");
+  const selectedDocument = outbound.find(document => document.id === selectedDocId) || null;
+  const pdfLines = selectedDocument ? createPdfLines(selectedDocument) : [];
 
   // Canvas drawing
   const getPos = (e: React.MouseEvent | React.TouchEvent) => {
@@ -118,7 +141,48 @@ export default function DigitalSign() {
     return <span className="text-gray-400 text-sm">Chữ ký</span>;
   };
 
-  if (done) return (
+  const resetEditor = () => {
+    setMode("visual");
+    setMethod("saved");
+    setPlacedSigs([]);
+    setZoom(100);
+    setPage(1);
+    setDone(false);
+    setHasDrawing(false);
+  };
+
+  const selectDocument = (documentId: string) => {
+    resetEditor();
+    setSelectedDocId(documentId);
+  };
+
+  const returnToQueue = () => {
+    resetEditor();
+    setSelectedDocId(null);
+  };
+
+  const completeSigning = () => {
+    if (!selectedDocument) return;
+    updateOutboundStatus(
+      selectedDocument.id,
+      "DA_KY_SO",
+      {
+        status: "DA_KY_SO",
+        actor: "Người ký",
+        timestamp: new Date().toLocaleString("vi-VN", {
+          day: "2-digit",
+          month: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+        note: mode === "digital" ? "Đã ký số pháp lý" : "Đã ký mô phỏng",
+      },
+      mode === "digital" ? { signMethod: "electronic" } : undefined,
+    );
+    setDone(true);
+  };
+
+  if (done && selectedDocument) return (
     <div className="flex items-center justify-center h-full">
       <motion.div className="bg-white rounded-2xl border border-gray-200 p-12 text-center max-w-sm"
         initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}>
@@ -127,24 +191,133 @@ export default function DigitalSign() {
           <CheckCircle className="w-8 h-8 text-green-600" />
         </motion.div>
         <h2 className="text-xl font-bold text-gray-900 mb-2">Ký thành công!</h2>
-        <p className="text-gray-500 text-sm mb-4">Văn bản CV-2024/058 đã được ký {mode === "digital" ? "số pháp lý" : "mô phỏng"}.</p>
+        <p className="text-gray-500 text-sm mb-4">Văn bản {selectedDocument.refNo} đã được ký {mode === "digital" ? "số pháp lý" : "mô phỏng"}.</p>
         <div className="bg-gray-50 rounded-xl p-4 text-left text-xs space-y-2 mb-5">
-          {[["Số văn bản", "CV-2024/058"], ["Người ký", "Nguyễn Văn A"], ["Thời gian", "10/06/2024 14:32:05"], ["Loại chữ ký", mode === "digital" ? "Chữ ký số RSA-SHA256" : "Ký mô phỏng (Visual)"], ["Số chữ ký", String(placedSigs.length || 1)]].map(([k, v]) => (
+          {[["Số văn bản", selectedDocument.refNo], ["Người ký", "Nguyễn Văn A"], ["Thời gian", new Date().toLocaleString("vi-VN")], ["Loại chữ ký", mode === "digital" ? "Chữ ký số RSA-SHA256" : "Ký mô phỏng (Visual)"], ["Số chữ ký", String(placedSigs.length || 1)]].map(([k, v]) => (
             <div key={k} className="flex justify-between"><span className="text-gray-500">{k}:</span><span className="font-medium text-gray-800">{v}</span></div>
           ))}
         </div>
-        <button onClick={() => { setDone(false); setPlacedSigs([]); }} className="w-full bg-blue-600 text-white py-2.5 rounded-xl text-sm font-medium hover:bg-blue-700">Ký văn bản khác</button>
+        <button onClick={returnToQueue} className="w-full bg-blue-600 text-white py-2.5 rounded-xl text-sm font-medium hover:bg-blue-700">Ký văn bản khác</button>
       </motion.div>
     </div>
   );
 
-  const docLabel = fromApprove?.refNo ?? "CV-2024/058";
-  const docTitle = fromApprove?.title ?? "Văn bản chờ ký";
+  if (!selectedDocument) {
+    return (
+      <div className="h-full overflow-y-auto p-4 sm:p-6">
+        <div className="max-w-6xl mx-auto">
+          <motion.div initial={{ y: -12, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
+            <h1 className="text-xl font-bold text-gray-900">Ký số văn bản</h1>
+            <p className="text-sm text-gray-500 mt-1">Chọn công văn cần ký trước khi thiết lập và xác nhận chữ ký.</p>
+          </motion.div>
+
+          <div className="mt-6 bg-white border border-gray-200 rounded-2xl p-4 sm:p-5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {[
+                { number: "1", label: "Chọn công văn", active: true },
+                { number: "2", label: "Thiết lập chữ ký", active: false },
+                { number: "3", label: "Xác nhận ký", active: false },
+              ].map(step => (
+                <div key={step.number} className={`flex items-center gap-3 rounded-xl px-3 py-2.5 ${step.active ? "bg-blue-50 border border-blue-200" : "bg-gray-50 border border-gray-100"}`}>
+                  <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold ${step.active ? "bg-blue-600 text-white" : "bg-gray-200 text-gray-500"}`}>
+                    {step.number}
+                  </div>
+                  <span className={`text-sm font-medium ${step.active ? "text-blue-700" : "text-gray-500"}`}>{step.label}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {pendingDocuments.length === 0 ? (
+            <motion.div
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="mt-5 min-h-[420px] bg-white border border-gray-200 rounded-2xl flex items-center justify-center p-8 text-center"
+            >
+              <div className="max-w-md">
+                <div className="w-16 h-16 bg-gray-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                  <Inbox className="w-8 h-8 text-gray-400" />
+                </div>
+                <h2 className="text-lg font-bold text-gray-900">Không có công văn nào cần ký số</h2>
+                <p className="text-sm text-gray-500 mt-2 leading-relaxed">
+                  Danh sách sẽ tự động cập nhật khi có công văn đã được phê duyệt và chuyển sang trạng thái chờ ký số.
+                </p>
+              </div>
+            </motion.div>
+          ) : (
+            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mt-5">
+              <div className="flex items-center justify-between mb-3">
+                <div>
+                  <h2 className="font-semibold text-gray-900">Công văn chờ ký số</h2>
+                  <p className="text-xs text-gray-500 mt-0.5">Có {pendingDocuments.length} công văn đang chờ bạn ký.</p>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                {pendingDocuments.map(document => {
+                  const isRecommended = fromApprove?.docId === document.id;
+                  return (
+                    <button
+                      key={document.id}
+                      onClick={() => selectDocument(document.id)}
+                      className={`w-full bg-white border rounded-2xl p-4 sm:p-5 text-left hover:border-blue-400 hover:shadow-md transition-all group ${isRecommended ? "border-blue-300 ring-2 ring-blue-100" : "border-gray-200"}`}
+                    >
+                      <div className="flex flex-col lg:flex-row lg:items-center gap-4">
+                        <div className="w-11 h-11 bg-blue-100 rounded-xl flex items-center justify-center shrink-0">
+                          <FileText className="w-5 h-5 text-blue-600" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-xs font-semibold text-blue-600">{document.refNo}</span>
+                            <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-medium">Chờ ký số</span>
+                            {isRecommended && <span className="text-[11px] px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-medium">Vừa phê duyệt</span>}
+                          </div>
+                          <h3 className="font-semibold text-gray-900 mt-1.5 group-hover:text-blue-700">{document.title}</h3>
+                          <div className="flex flex-wrap gap-x-5 gap-y-1 mt-2 text-xs text-gray-500">
+                            <span className="flex items-center gap-1"><User className="w-3.5 h-3.5" /> {document.author}</span>
+                            <span className="flex items-center gap-1"><Building2 className="w-3.5 h-3.5" /> {document.recipient}</span>
+                            <span className="flex items-center gap-1"><CalendarDays className="w-3.5 h-3.5" /> {document.date}</span>
+                          </div>
+                        </div>
+                        <span className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-semibold group-hover:bg-blue-700 shrink-0">
+                          <PenTool className="w-4 h-4" /> Chọn để ký
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </motion.div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const docLabel = selectedDocument.refNo;
+  const docTitle = selectedDocument.title;
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
+      <div className="document-reader-header bg-white border-b border-gray-200 px-4 py-3 flex items-center gap-3 shrink-0">
+        <button
+          onClick={returnToQueue}
+          className="p-2 rounded-xl border border-gray-200 text-gray-500 hover:bg-gray-50"
+          title="Quay lại danh sách công văn chờ ký"
+        >
+          <ArrowLeft className="w-4 h-4" />
+        </button>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <h1 className="font-bold text-gray-900 truncate">Ký số văn bản</h1>
+            <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-medium shrink-0">Chờ ký số</span>
+          </div>
+          <p className="text-xs text-gray-500 mt-0.5 truncate">{docLabel} · {docTitle}</p>
+        </div>
+      </div>
+
       {/* Banner nếu vào từ phê duyệt */}
-      {fromApprove && (
+      {fromApprove?.docId === selectedDocument.id && (
         <motion.div initial={{ y: -32, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
           className="bg-blue-600 text-white px-5 py-2.5 flex items-center gap-3 flex-shrink-0">
           <div className="w-7 h-7 bg-white/20 rounded-lg flex items-center justify-center flex-shrink-0">
@@ -174,10 +347,10 @@ export default function DigitalSign() {
         </div>
 
         <div className="flex-1 overflow-auto flex justify-center p-6">
-          <div ref={pdfRef} className="bg-white shadow-xl relative"
+          <div ref={pdfRef} className="document-paper bg-white shadow-xl relative"
             style={{ width: `${595 * zoom / 100}px`, minHeight: `${842 * zoom / 100}px` }}>
             <div className="p-10 pt-8" style={{ fontSize: `${zoom / 100 * 10.5}px`, lineHeight: "1.7", color: "#1f2937" }}>
-              {PDF_LINES.map((line, i) => (
+              {pdfLines.map((line, i) => (
                 <p key={i} className={i < 3 ? "text-center font-bold mb-0.5" : i === 3 ? "" : ""}>{line || " "}</p>
               ))}
             </div>
@@ -395,7 +568,7 @@ export default function DigitalSign() {
             </div>
           )}
           <button
-            onClick={() => setDone(true)}
+            onClick={completeSigning}
             disabled={mode === "visual" && placedSigs.length === 0}
             className="w-full bg-blue-600 text-white py-3 rounded-xl text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm flex items-center justify-center gap-2">
             <CheckCircle className="w-4 h-4" />
