@@ -45,6 +45,8 @@ import CVDraftDoc from "./components/cv/CVDraftDoc";
 import SearchSystem from "./components/shared/SearchSystem";
 import Profile from "./components/shared/Profile";
 import UserSettings from "./components/shared/UserSettings";
+import NotificationsPage from "./components/shared/NotificationsPage";
+import DocumentDetailPage from "./components/documents/DocumentDetailPage";
 
 export const router = createBrowserRouter([
   { path: "/", Component: LoginPage },
@@ -102,6 +104,8 @@ export const router = createBrowserRouter([
       { path: "search", Component: SearchSystem },
       { path: "profile", Component: Profile },
       { path: "settings", Component: UserSettings },
+      { path: "notifications", Component: NotificationsPage },
+      { path: ":role/documents/:direction/:id", Component: DocumentDetailPage },
     ],
   },
 ]);
