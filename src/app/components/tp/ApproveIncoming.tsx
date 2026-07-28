@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { CheckCircle, UserPlus, MessageSquare, ChevronDown, FileText } from "lucide-react";
+import { useNavigate } from "react-router";
 import { useDocuments, INBOUND_STATUS_LABELS, PRIORITY_LABELS } from "../../context/DocumentContext";
 import type { InboundDoc, InboundStatus } from "../../context/DocumentContext";
 
@@ -146,8 +147,8 @@ const FILTER_OPTIONS: { key: InboundStatus | "all"; label: string }[] = [
 ];
 
 export default function ApproveIncoming() {
+  const navigate = useNavigate();
   const { inbound } = useDocuments();
-  const [selected, setSelected] = useState<InboundDoc | null>(null);
   const [filter, setFilter] = useState<InboundStatus | "all">("all");
 
   const relevantDocs = inbound.filter(d =>
@@ -199,7 +200,9 @@ export default function ApproveIncoming() {
               </thead>
               <tbody>
                 {filtered.map(doc => (
-                  <tr key={doc.id} className={`border-t border-gray-50 hover:bg-gray-50/50 ${selected?.id === doc.id ? "bg-blue-50/20" : ""}`}>
+                  <tr key={doc.id}
+                    onClick={() => navigate(`/tp/documents/incoming/${doc.id}`)}
+                    className="border-t border-gray-50 hover:bg-blue-50/30 cursor-pointer transition-colors">
                     <td className="px-5 py-3 font-mono text-xs text-blue-600 font-semibold">{doc.refNo}</td>
                     <td className="px-4 py-3">
                       <p className="text-xs font-medium text-gray-800 truncate max-w-[180px]">{doc.title}</p>
@@ -216,15 +219,13 @@ export default function ApproveIncoming() {
                       </span>
                     </td>
                     <td className="px-4 py-3">
-                      {(doc.current_status === "DA_CHUYEN_XU_LY" || doc.current_status === "DANG_XU_LY") && (
-                        <button onClick={() => setSelected(prev => prev?.id === doc.id ? null : doc)}
-                          className={`text-xs px-3 py-1.5 rounded-lg flex items-center gap-1 font-medium ${doc.current_status === "DA_CHUYEN_XU_LY" ? "bg-blue-600 text-white hover:bg-blue-700" : "bg-green-600 text-white hover:bg-green-700"}`}>
-                          {doc.current_status === "DA_CHUYEN_XU_LY"
-                            ? <><UserPlus className="w-3 h-3" /> Phân công</>
-                            : <><CheckCircle className="w-3 h-3" /> Hoàn tất</>
-                          }
-                        </button>
-                      )}
+                      <button onClick={event => { event.stopPropagation(); navigate(`/tp/documents/incoming/${doc.id}`); }}
+                        className={`text-xs px-3 py-1.5 rounded-lg flex items-center gap-1 font-medium ${doc.current_status === "DA_CHUYEN_XU_LY" ? "bg-blue-600 text-white hover:bg-blue-700" : doc.current_status === "DANG_XU_LY" ? "bg-green-600 text-white hover:bg-green-700" : "border border-gray-200 text-gray-600 hover:bg-gray-50"}`}>
+                        {doc.current_status === "DA_CHUYEN_XU_LY"
+                          ? <><UserPlus className="w-3 h-3" /> Đọc & phân công</>
+                          : <><CheckCircle className="w-3 h-3" /> {doc.current_status === "DANG_XU_LY" ? "Đọc & hoàn tất" : "Xem chi tiết"}</>
+                        }
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -234,9 +235,6 @@ export default function ApproveIncoming() {
         </div>
       </div>
 
-      <AnimatePresence>
-        {selected && <DocPanel key={selected.id} doc={selected} onClose={() => setSelected(null)} />}
-      </AnimatePresence>
     </div>
   );
 }

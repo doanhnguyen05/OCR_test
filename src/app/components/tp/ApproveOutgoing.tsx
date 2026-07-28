@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { CheckCircle, RotateCcw, Send, FileText, MessageSquare } from "lucide-react";
+import { useNavigate } from "react-router";
 import { useDocuments, OUTBOUND_STATUS_LABELS } from "../../context/DocumentContext";
 import type { OutboundDoc, OutboundStatus } from "../../context/DocumentContext";
 
@@ -119,8 +120,8 @@ const FILTER_OPTIONS: { key: OutboundStatus | "all"; label: string }[] = [
 ];
 
 export default function ApproveOutgoing() {
+  const navigate = useNavigate();
   const { outbound } = useDocuments();
-  const [selected, setSelected] = useState<OutboundDoc | null>(null);
   const [filter, setFilter] = useState<OutboundStatus | "all">("all");
 
   const relevantDocs = outbound.filter(d =>
@@ -177,7 +178,9 @@ export default function ApproveOutgoing() {
               </thead>
               <tbody>
                 {filtered.map(doc => (
-                  <tr key={doc.id} className={`border-t border-gray-50 hover:bg-gray-50/50 ${selected?.id === doc.id ? "bg-blue-50/20" : ""}`}>
+                  <tr key={doc.id}
+                    onClick={() => navigate(`/tp/documents/outgoing/${doc.id}`)}
+                    className="border-t border-gray-50 hover:bg-blue-50/30 cursor-pointer transition-colors">
                     <td className="px-5 py-3 font-mono text-xs text-green-600 font-semibold">{doc.refNo}</td>
                     <td className="px-4 py-3">
                       <p className="text-xs font-medium text-gray-800 truncate max-w-[180px]">{doc.title}</p>
@@ -194,12 +197,10 @@ export default function ApproveOutgoing() {
                       </span>
                     </td>
                     <td className="px-4 py-3">
-                      {doc.current_status === "CHO_DUYET_PHONG" && (
-                        <button onClick={() => setSelected(prev => prev?.id === doc.id ? null : doc)}
-                          className="text-xs bg-blue-600 text-white px-3 py-1.5 rounded-lg hover:bg-blue-700 flex items-center gap-1">
-                          <CheckCircle className="w-3 h-3" /> Xem xét
-                        </button>
-                      )}
+                      <button onClick={event => { event.stopPropagation(); navigate(`/tp/documents/outgoing/${doc.id}`); }}
+                        className={`text-xs px-3 py-1.5 rounded-lg flex items-center gap-1 ${doc.current_status === "CHO_DUYET_PHONG" ? "bg-blue-600 text-white hover:bg-blue-700" : "border border-gray-200 text-gray-600 hover:bg-gray-50"}`}>
+                        <CheckCircle className="w-3 h-3" /> {doc.current_status === "CHO_DUYET_PHONG" ? "Đọc & xem xét" : "Xem chi tiết"}
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -209,9 +210,6 @@ export default function ApproveOutgoing() {
         </div>
       </div>
 
-      <AnimatePresence>
-        {selected && <DocPanel key={selected.id} doc={selected} onClose={() => setSelected(null)} />}
-      </AnimatePresence>
     </div>
   );
 }
