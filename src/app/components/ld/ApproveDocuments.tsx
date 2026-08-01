@@ -2,13 +2,12 @@ import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useNavigate } from "react-router";
 import { PulseDot } from "../shared/animations";
-import { CheckCircle, RotateCcw, Send, FileText, MessageSquare, ChevronDown, PenTool } from "lucide-react";
+import { CheckCircle, RotateCcw, Send, FileText, MessageSquare, PenTool } from "lucide-react";
 import {
   useDocuments, INBOUND_STATUS_LABELS, OUTBOUND_STATUS_LABELS, PRIORITY_LABELS
 } from "../../context/DocumentContext";
 import type { InboundDoc, OutboundDoc } from "../../context/DocumentContext";
-
-const DEPTS = ["Phòng CNTT", "Phòng Kế hoạch - Tài chính", "Phòng Nhân sự", "Phòng Hành chính"];
+import { useRole } from "../../context/RoleContext";
 
 const priorityColor: Record<string, string> = {
   khan: "bg-red-100 text-red-600",
@@ -23,21 +22,19 @@ function now() {
 // ── Panel phê duyệt công văn đến ─────────────────────────────────────────────
 function InboundPanel({ doc, onClose }: { doc: InboundDoc; onClose: () => void }) {
   const { updateInboundStatus } = useDocuments();
-  const [dept, setDept] = useState(doc.assignedDept || "");
   const [note, setNote] = useState("");
   const [tab, setTab] = useState<"info" | "history">("info");
 
   const approve = () => {
-    if (!dept) { alert("Vui lòng chọn phòng ban xử lý"); return; }
-    updateInboundStatus(doc.id, "DA_CHUYEN_XU_LY",
-      { status: "DA_CHUYEN_XU_LY", actor: "Lãnh đạo", timestamp: now(), note: note || `Phê duyệt – chuyển ${dept}` },
-      { assignedDept: dept, ldNote: note });
+    updateInboundStatus(doc.id, "HOAN_TAT",
+      { status: "HOAN_TAT", actor: "Lãnh đạo", timestamp: now(), note: note || "Phê duyệt kết quả xử lý" },
+      { ldNote: note });
     onClose();
   };
 
   const reject = () => {
-    updateInboundStatus(doc.id, "TU_CHOI",
-      { status: "TU_CHOI", actor: "Lãnh đạo", timestamp: now(), note: note || "Không phê duyệt" },
+    updateInboundStatus(doc.id, "DANG_XU_LY",
+      { status: "DANG_XU_LY", actor: "Lãnh đạo", timestamp: now(), note: note || "Trả lại Chuyên viên bổ sung kết quả" },
       { ldNote: note });
     onClose();
   };
@@ -47,7 +44,7 @@ function InboundPanel({ doc, onClose }: { doc: InboundDoc; onClose: () => void }
       className="w-80 bg-white border-l border-gray-200 flex flex-col overflow-hidden shrink-0">
       <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
         <div>
-          <h3 className="font-semibold text-gray-900 text-sm">Phê duyệt công văn đến</h3>
+          <h3 className="font-semibold text-gray-900 text-sm">Duyệt kết quả công văn đến</h3>
           <p className="text-xs text-gray-500 font-mono mt-0.5">{doc.refNo}</p>
         </div>
         <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-xl leading-none">×</button>
@@ -80,23 +77,16 @@ function InboundPanel({ doc, onClose }: { doc: InboundDoc; onClose: () => void }
                 <p className="text-blue-700">Số sổ VT: <span className="font-mono font-semibold">{doc.bookEntryNo}</span></p>
               </div>
             )}
-            <div>
-              <label className="text-xs font-semibold text-gray-700 mb-1.5 block">Phòng ban xử lý <span className="text-red-500">*</span></label>
-              <div className="relative">
-                <select value={dept} onChange={e => setDept(e.target.value)}
-                  className="w-full border border-gray-200 rounded-lg px-3 py-2 text-xs focus:outline-none appearance-none">
-                  <option value="">— Chọn phòng ban —</option>
-                  {DEPTS.map(d => <option key={d} value={d}>{d}</option>)}
-                </select>
-                <ChevronDown className="w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-              </div>
+            <div className="bg-emerald-50 border border-emerald-100 rounded-lg p-3 text-xs">
+              <p className="font-semibold text-emerald-800 mb-1">Kết quả Chuyên viên</p>
+              <p className="text-emerald-700">{doc.specialistResult || "Chưa có nội dung kết quả"}</p>
             </div>
             <div>
               <label className="text-xs font-semibold text-gray-700 mb-1.5 flex items-center gap-1">
-                <MessageSquare className="w-3 h-3" /> Ý kiến chỉ đạo
+                <MessageSquare className="w-3 h-3" /> Ý kiến phê duyệt
               </label>
               <textarea value={note} onChange={e => setNote(e.target.value)} rows={3}
-                placeholder="Nhập ý kiến chỉ đạo xử lý..."
+                placeholder="Nhập ý kiến duyệt hoặc yêu cầu bổ sung..."
                 className="w-full border border-gray-200 rounded-lg px-3 py-2 text-xs resize-none focus:outline-none focus:ring-2 focus:ring-amber-500/20" />
             </div>
           </div>
@@ -122,11 +112,11 @@ function InboundPanel({ doc, onClose }: { doc: InboundDoc; onClose: () => void }
         <div className="p-4 border-t border-gray-100 space-y-2">
           <button onClick={approve}
             className="w-full flex items-center justify-center gap-2 bg-green-600 text-white py-2.5 rounded-xl text-sm font-semibold hover:bg-green-700">
-            <CheckCircle className="w-4 h-4" /> Phê duyệt & Chuyển phòng
+            <CheckCircle className="w-4 h-4" /> Phê duyệt kết quả
           </button>
           <button onClick={reject}
             className="w-full flex items-center justify-center gap-2 border border-red-300 text-red-600 py-2.5 rounded-xl text-sm font-medium hover:bg-red-50">
-            <RotateCcw className="w-4 h-4" /> Từ chối
+            <RotateCcw className="w-4 h-4" /> Trả lại xử lý
           </button>
         </div>
       )}
@@ -137,6 +127,7 @@ function InboundPanel({ doc, onClose }: { doc: InboundDoc; onClose: () => void }
 // ── Panel phê duyệt công văn đi ──────────────────────────────────────────────
 function OutboundPanel({ doc, onClose }: { doc: OutboundDoc; onClose: () => void }) {
   const { updateOutboundStatus } = useDocuments();
+  const { user } = useRole();
   const navigate = useNavigate();
   const [note, setNote] = useState("");
   const [tab, setTab] = useState<"info" | "history">("info");
@@ -144,7 +135,15 @@ function OutboundPanel({ doc, onClose }: { doc: OutboundDoc; onClose: () => void
   const approveElectronic = () => {
     updateOutboundStatus(doc.id, "CHO_KY_SO",
       { status: "CHO_KY_SO", actor: "Lãnh đạo", timestamp: now(), note: note || "Phê duyệt – ký số điện tử" },
-      { ldNote: note, signMethod: "electronic" });
+      {
+        ldNote: note,
+        signMethod: "electronic",
+        assignedSignerRole: "ld",
+        assignedSignerId: user?.id,
+        signer: user?.name,
+        signingAuthority: "direct",
+        signatureStatus: "pending",
+      });
     onClose();
     navigate("/ld/sign", { state: { docId: doc.id, refNo: doc.refNo, title: doc.title } });
   };
@@ -273,8 +272,8 @@ export default function ApproveDocuments() {
 
   const inStatusColor: Record<string, string> = {
     CHO_DUYET_LD: "bg-amber-100 text-amber-700",
-    DA_CHUYEN_XU_LY: "bg-green-100 text-green-700",
-    TU_CHOI: "bg-red-100 text-red-600",
+    DANG_XU_LY: "bg-blue-100 text-blue-700",
+    HOAN_TAT: "bg-green-100 text-green-700",
   };
   const outStatusColor: Record<string, string> = {
     CHO_DUYET_DON_VI: "bg-amber-100 text-amber-700",
@@ -288,7 +287,7 @@ export default function ApproveDocuments() {
       <div className="flex-1 flex flex-col min-w-0">
         <div className="px-6 py-4 bg-white border-b border-gray-200">
           <h1 className="text-lg font-bold text-gray-900">Phê duyệt văn bản</h1>
-          <p className="text-gray-500 text-xs mt-0.5">Xem xét · Phê duyệt công văn đến & đi · Ký số / Phát hành</p>
+          <p className="text-gray-500 text-xs mt-0.5">Duyệt kết quả công văn đến khi được Trưởng phòng trình · Duyệt và ký công văn đi</p>
         </div>
 
         <div className="flex gap-1 px-6 py-3 bg-white border-b border-gray-100">
@@ -346,7 +345,7 @@ export default function ApproveDocuments() {
                         <td className="px-4 py-3">
                           <button onClick={event => { event.stopPropagation(); navigate(`/ld/documents/incoming/${doc.id}`); }}
                             className={`text-xs px-3 py-1.5 rounded-lg flex items-center gap-1 ${doc.current_status === "CHO_DUYET_LD" ? "bg-amber-500 text-white hover:bg-amber-600" : "border border-gray-200 text-gray-600 hover:bg-gray-50"}`}>
-                            <CheckCircle className="w-3 h-3" /> {doc.current_status === "CHO_DUYET_LD" ? "Đọc & xem xét" : "Xem chi tiết"}
+                            <CheckCircle className="w-3 h-3" /> {doc.current_status === "CHO_DUYET_LD" ? "Duyệt kết quả" : "Xem chi tiết"}
                           </button>
                         </td>
                       </motion.tr>

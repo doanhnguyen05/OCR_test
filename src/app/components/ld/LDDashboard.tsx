@@ -59,7 +59,7 @@ export default function LDDashboard() {
   const pendingApprove = inbound.filter(d => d.current_status === "CHO_DUYET_LD").length;
 
   const kpis = [
-    { label: "CV đến chờ duyệt", numericValue: waitApproveIn, urgent: waitApproveIn > 0, icon: <CheckSquare className="w-5 h-5" />, to: "/ld/approve" },
+    { label: "Kết quả CV đến chờ duyệt", numericValue: waitApproveIn, urgent: waitApproveIn > 0, icon: <CheckSquare className="w-5 h-5" />, to: "/ld/approve" },
     { label: "CV đi chờ duyệt", numericValue: waitApproveOut, urgent: waitApproveOut > 0, icon: <Send className="w-5 h-5" />, to: "/ld/approve" },
     { label: "Chờ ký số", numericValue: waitSign, urgent: waitSign > 0, icon: <PenTool className="w-5 h-5" />, to: "/ld/sign" },
     { label: "Đã ký tháng này", numericValue: signedThisMonth, urgent: false, icon: <Archive className="w-5 h-5" />, to: "/ld/sign" },
@@ -139,7 +139,16 @@ export default function LDDashboard() {
                     <Pie data={docTypeDist} cx="50%" cy="50%" outerRadius={60} dataKey="value" paddingAngle={2}>
                       {docTypeDist.map((e) => <Cell key={e.name} fill={e.color} />)}
                     </Pie>
-                    <Tooltip contentStyle={{ borderRadius: 8, fontSize: 11 }} />
+                    <Tooltip
+                      contentStyle={{
+                        borderRadius: 8,
+                        fontSize: 11,
+                        backgroundColor: "var(--chart-tooltip-bg)",
+                        borderColor: "var(--chart-tooltip-border)",
+                        color: "var(--chart-tooltip-text)",
+                      }}
+                      labelStyle={{ color: "var(--chart-tooltip-text)" }}
+                    />
                   </PieChart>
                 </ResponsiveContainer>
                 <div className="space-y-1 mt-1">
@@ -158,7 +167,7 @@ export default function LDDashboard() {
               <div className="px-5 py-3.5 border-b border-gray-100 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   {pendingIn.length > 0 && <PulseDot />}
-                  <h3 className="font-semibold text-gray-800 text-sm">Công văn đến chờ phê duyệt ({pendingIn.length})</h3>
+                  <h3 className="font-semibold text-gray-800 text-sm">Kết quả công văn đến chờ phê duyệt ({pendingIn.length})</h3>
                 </div>
                 <button onClick={() => navigate("/ld/approve")} className="text-xs text-blue-600 hover:underline">Xem tất cả</button>
               </div>
@@ -185,7 +194,7 @@ export default function LDDashboard() {
                         <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${priorityColor[d.priority]}`}>{PRIORITY_LABELS[d.priority]}</span>
                       </td>
                       <td className="px-4 py-3">
-                        <button onClick={() => navigate("/ld/approve")} className="text-xs bg-blue-600 text-white px-3 py-1.5 rounded-lg hover:bg-blue-700">Xem xét</button>
+                        <button onClick={() => navigate(`/ld/documents/incoming/${d.id}`)} className="text-xs bg-blue-600 text-white px-3 py-1.5 rounded-lg hover:bg-blue-700">Duyệt kết quả</button>
                       </td>
                     </motion.tr>
                   ))}
@@ -243,7 +252,16 @@ export default function LDDashboard() {
                     <Pie data={docTypeDist} cx="50%" cy="50%" outerRadius={60} dataKey="value" paddingAngle={2}>
                       {docTypeDist.map(e => <Cell key={e.name} fill={e.color} />)}
                     </Pie>
-                    <Tooltip contentStyle={{ borderRadius: 8, fontSize: 11 }} />
+                    <Tooltip
+                      contentStyle={{
+                        borderRadius: 8,
+                        fontSize: 11,
+                        backgroundColor: "var(--chart-tooltip-bg)",
+                        borderColor: "var(--chart-tooltip-border)",
+                        color: "var(--chart-tooltip-text)",
+                      }}
+                      labelStyle={{ color: "var(--chart-tooltip-text)" }}
+                    />
                   </PieChart>
                 </ResponsiveContainer>
                 <div className="space-y-1 mt-2">

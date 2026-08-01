@@ -10,11 +10,11 @@ Tài liệu này mô tả lại workflow theo đúng cấu trúc hệ thống hi
 | --- | --- | --- |
 | Admin | `/admin/*` | Quản trị người dùng, phân quyền, phòng ban, OCR, chứng thư số, nhật ký, cấu hình hệ thống. Không trực tiếp xử lý công văn nghiệp vụ. |
 | Văn thư đơn vị | `/vtdv/*` | Tiếp nhận công văn đến cấp đơn vị, chạy OCR, đối soát metadata, ghi sổ cấp 1, quản lý phát hành công văn đi. |
-| Văn thư phòng ban | `/vtpb/*` | Nhận công văn đã được chuyển về phòng ban, ghi sổ cấp 2, chuyển trưởng phòng hoặc phân công cán bộ. |
+| Văn thư phòng ban | `/vtpb/*` | Nhận công văn đã có bản ghi gốc cấp 1, ghi sổ cấp 2 của phòng ban và chuyển trưởng phòng. Không phân công chuyên viên. |
 | Trưởng phòng | `/tp/*` | Duyệt công văn đến phòng, phân công chuyên viên, duyệt công văn đi cấp phòng, theo dõi tiến độ, dùng AI tóm tắt. |
-| Lãnh đạo đơn vị | `/ld/*` | Duyệt công văn đến cấp đơn vị, đưa ý kiến chỉ đạo, duyệt công văn đi, chọn ký số điện tử hoặc phát hành bản giấy. |
-| Chuyên viên | `/cv/*` | Nhận nhiệm vụ, cập nhật kết quả xử lý, soạn thảo công văn đi và trình trưởng phòng duyệt. |
-| Hệ thống/OCR/Ký số | Context + dịch vụ mô phỏng | Lưu trạng thái, workflow history, OCR metadata, ký mô phỏng/ký số, hỗ trợ tra cứu và báo cáo. |
+| Lãnh đạo đơn vị | `/ld/*` | Duyệt kết quả công văn đến khi trưởng phòng trình, duyệt công văn đi, chọn ký số điện tử hoặc phát hành bản giấy. |
+| Chuyên viên | `/cv/*` | Chỉ xử lý nhiệm vụ do trưởng phòng giao, cập nhật kết quả, soạn công văn đi và trình trưởng phòng; không ghi sổ cấp 1/cấp 2 và không tự phân công. |
+| Hệ thống/OCR/Ký số | Context + dịch vụ mô phỏng | Lưu trạng thái, workflow history, OCR metadata và mô phỏng các bước ký số. Bản mẫu hiện chưa sinh hoặc xác minh PDF ký thật. |
 
 ---
 
@@ -28,9 +28,11 @@ Tài liệu này mô tả lại workflow theo đúng cấu trúc hệ thống hi
 | `CHO_NHAP_CHI_TIET` | Chờ nhập chi tiết | Văn thư đã tiếp nhận và cần bổ sung thông tin/metadata. |
 | `CHO_OCR` | Chờ OCR | Văn bản đang chờ OCR AI xử lý. |
 | `DA_OCR` | Đã OCR | OCR hoàn tất, cần văn thư đối soát metadata. |
-| `CHO_DUYET_LD` | Chờ duyệt LD | Đã ghi sổ cấp 1, chờ lãnh đạo đơn vị phân luồng. |
-| `DA_CHUYEN_XU_LY` | Đã chuyển xử lý | Lãnh đạo đã duyệt và chuyển về phòng ban. |
-| `DANG_XU_LY` | Đang xử lý | Phòng ban/trưởng phòng/chuyên viên đang xử lý. |
+| `DA_CHUYEN_XU_LY` | Chờ ghi sổ cấp 2 | Văn thư đơn vị đã ghi sổ cấp 1 và chuyển đúng phòng ban. |
+| `CHO_PHAN_CONG` | Chờ Trưởng phòng phân công | Văn thư phòng ban đã ghi sổ cấp 2 và chuyển trưởng phòng. |
+| `DANG_XU_LY` | Chuyên viên đang xử lý | Trưởng phòng đã phân công; chuyên viên đang thực hiện nhiệm vụ. |
+| `CHO_DUYET_KET_QUA` | Chờ Trưởng phòng duyệt kết quả | Chuyên viên đã gửi kết quả xử lý. |
+| `CHO_DUYET_LD` | Chờ Lãnh đạo duyệt kết quả | Trưởng phòng đã trình kết quả lên lãnh đạo khi cần. |
 | `HOAN_TAT` | Hoàn tất | Đã hoàn thành xử lý nghiệp vụ. |
 | `LUU_TRU` | Lưu trữ | Đã đóng hồ sơ/lưu trữ. |
 | `TU_CHOI` | Từ chối | Lãnh đạo không tiếp nhận hoặc từ chối xử lý. |
@@ -44,7 +46,7 @@ Tài liệu này mô tả lại workflow theo đúng cấu trúc hệ thống hi
 | `CHO_DUYET_DON_VI` | Chờ duyệt đơn vị | Trưởng phòng đã duyệt và trình lãnh đạo đơn vị. |
 | `CHO_KY_SO` | Chờ ký số | Lãnh đạo duyệt theo nhánh điện tử và chuyển sang ký số. |
 | `CHO_PHAT_HANH_GIAY` | Chờ phát hành giấy | Lãnh đạo duyệt theo nhánh bản giấy. |
-| `DA_KY_SO` | Đã ký số | Văn bản điện tử đã ký số/ký mô phỏng. |
+| `DA_KY_SO` | Đã ký số | Trạng thái nghiệp vụ sau bước ký số. Trong bản mẫu, đây là kết quả mô phỏng có gắn cờ `signatureStatus`; production chỉ được cập nhật sau khi file ký thật được xác minh. |
 | `DA_PHAT_HANH` | Đã phát hành | Văn thư đơn vị đã phát hành chính thức. |
 | `DA_GUI` | Đã gửi | Văn thư đơn vị đã gửi ra ngoài đơn vị. |
 | `LUU_TRU` | Lưu trữ | Văn bản đi đã được đóng hồ sơ/lưu trữ. |
@@ -63,11 +65,11 @@ flowchart TB
     subgraph "Công văn đến"
         I1["Văn thư đơn vị tiếp nhận"]
         I2["OCR AI và đối soát metadata"]
-        I3["Ghi sổ cấp 1"]
-        I4["Lãnh đạo đơn vị phê duyệt và chuyển phòng"]
+        I3["Ghi sổ cấp 1 và chuyển phòng"]
         I5["Văn thư phòng ban ghi sổ cấp 2"]
         I6["Trưởng phòng phân công"]
-        I7["Chuyên viên xử lý và báo cáo"]
+        I7["Chuyên viên xử lý và gửi kết quả"]
+        I8["Trưởng phòng duyệt; trình Lãnh đạo khi cần"]
     end
 
     subgraph "Công văn đi"
@@ -80,8 +82,8 @@ flowchart TB
 
     A1 --> I1
     A2 --> I2
-    I1 --> I2 --> I3 --> I4 --> I5 --> I6 --> I7
-    I7 -->|"Nếu cần phản hồi"| O1
+    I1 --> I2 --> I3 --> I5 --> I6 --> I7 --> I8
+    I8 -->|"Nếu cần phản hồi"| O1
     A1 --> O1
     A2 --> O4
     O1 --> O2 --> O3 --> O4 --> O5
@@ -95,12 +97,12 @@ flowchart TB
 
 Workflow này tương ứng với các màn:
 
-- Văn thư đơn vị: `/vtdv/receive`, `/vtdv/incoming`
-- Lãnh đạo đơn vị: `/ld/approve`
-- Văn thư phòng ban: `/vtpb/incoming`
+- Văn thư đơn vị: `/vtdv/receive`, `/vtdv/documents?direction=incoming`
+- Văn thư phòng ban: `/vtpb/documents?direction=incoming`
 - Trưởng phòng: `/tp/approve-incoming`, `/tp/team`
 - Chuyên viên: `/cv/tasks`
-- Tra cứu chung: `/search`, `/{role}/search`
+- Lãnh đạo đơn vị khi cần duyệt kết quả: `/ld/approve`
+- Tra cứu theo vai trò: `/{role}/documents`
 
 ```mermaid
 flowchart TB
@@ -115,8 +117,8 @@ flowchart TB
         V6["Đối soát metadata bên phải"]
         V7["Sửa số hiệu, ngày, cơ quan gửi, loại, trích yếu, độ khẩn"]
         V8["Xác nhận metadata"]
-        V9["Ghi sổ công văn cấp 1"]
-        V10["Chuyển lãnh đạo đơn vị"]
+        V9["Cấp số đến và ghi sổ cấp 1"]
+        V10["Chọn và chuyển phòng ban xử lý"]
     end
 
     subgraph "Hệ thống / OCR"
@@ -125,38 +127,35 @@ flowchart TB
         S3["Lưu workflow history"]
     end
 
-    subgraph "Lãnh đạo đơn vị"
-        L1["Mở danh sách công văn chờ duyệt"]
-        L2["Xem metadata, sổ cấp 1, lịch sử xử lý"]
-        L3["Nhập ý kiến chỉ đạo"]
-        L4{"Quyết định"}
-        L5["Chọn phòng ban xử lý"]
-        L6["Từ chối tiếp nhận/xử lý"]
-    end
-
     subgraph "Văn thư phòng ban"
-        PB1["Nhận công văn đã chuyển về phòng"]
-        PB2["Xem số sổ cấp 1 và ý kiến lãnh đạo"]
+        PB1["Nhận công văn đã có bản ghi cấp 1"]
+        PB2["Đối chiếu số cấp 1 và thông tin phòng"]
         PB3["Ghi sổ công văn cấp 2"]
-        PB4{"Phân công ngay hay chuyển trưởng phòng?"}
-        PB5["Chọn cán bộ xử lý"]
-        PB6["Chuyển trưởng phòng xem xét"]
+        PB4["Chuyển Trưởng phòng phân công"]
     end
 
     subgraph "Trưởng phòng"
         TP1["Tiếp nhận công văn phòng"]
-        TP2["Xem ý kiến lãnh đạo và lịch sử"]
+        TP2["Xem sổ cấp 1, cấp 2 và lịch sử"]
         TP3["Phân công chuyên viên"]
         TP4["Theo dõi tiến độ"]
-        TP5["Đánh dấu hoàn tất"]
+        TP5["Duyệt kết quả chuyên viên"]
+        TP6{"Cần Lãnh đạo duyệt?"}
     end
 
     subgraph "Chuyên viên"
         CV1["Nhận nhiệm vụ"]
         CV2["Xem chỉ đạo, hạn xử lý, độ ưu tiên"]
-        CV3["Cập nhật trạng thái: chờ nhận/đang xử lý/hoàn thành"]
-        CV4["Nhập kết quả hoặc báo cáo xử lý"]
-        CV5{"Có cần công văn phản hồi?"}
+        CV3["Nghiên cứu và xử lý"]
+        CV4["Nhập kết quả hoặc dự thảo phản hồi"]
+        CV5["Gửi kết quả Trưởng phòng"]
+    end
+
+    subgraph "Lãnh đạo đơn vị khi được trình"
+        L1["Xem kết quả và lịch sử xử lý"]
+        L2{"Duyệt kết quả?"}
+        L3["Phê duyệt hoàn tất"]
+        L4["Trả lại Chuyên viên qua Trưởng phòng"]
     end
 
     End1(["Hoàn tất và lưu trữ hồ sơ đến"])
@@ -164,18 +163,15 @@ flowchart TB
 
     Start --> V1 --> V2
     V2 -- "Không mật hoặc được phép xử lý điện tử" --> V3
-    V3 --> S1 --> V4 --> S2 --> V5 --> V6 --> V7 --> V8 --> V9 --> S3 --> V10
-    V10 --> L1 --> L2 --> L3 --> L4
-    L4 -- "Phê duyệt" --> L5 --> PB1
-    L4 -- "Từ chối" --> L6 --> End1
-    PB1 --> PB2 --> PB3 --> PB4
-    PB4 -- "Phân công ngay" --> PB5 --> CV1
-    PB4 -- "Chuyển trưởng phòng" --> PB6 --> TP1
+    V3 --> S1 --> V4 --> S2 --> V5 --> V6 --> V7 --> V8 --> V9 --> S3 --> V10 --> PB1
+    PB1 --> PB2 --> PB3 --> PB4 --> TP1
     TP1 --> TP2 --> TP3 --> CV1
-    CV1 --> CV2 --> CV3 --> CV4 --> TP4
-    TP4 --> TP5 --> CV5
-    CV5 -- "Không" --> End1
-    CV5 -- "Có" --> ToOutbound
+    CV1 --> CV2 --> CV3 --> CV4 --> CV5 --> TP4 --> TP5 --> TP6
+    TP6 -- "Không" --> End1
+    TP6 -- "Có" --> L1 --> L2
+    L2 -- "Duyệt" --> L3 --> End1
+    L2 -- "Trả lại" --> L4 --> CV3
+    TP5 -->|"Có văn bản phản hồi"| ToOutbound
 ```
 
 ### 4.2. Công văn đến giấy mật/tối mật/tuyệt mật
@@ -219,12 +215,12 @@ flowchart TB
 
 | Đối tượng | Việc phải làm | Dữ liệu tạo/cập nhật | Trạng thái liên quan |
 | --- | --- | --- | --- |
-| Văn thư đơn vị | Nhận văn bản, upload file, chạy OCR, đối soát metadata, ghi sổ cấp 1, chuyển lãnh đạo. | `fileUrl`, `ocrFields`, `ocrConfidence`, `bookEntryNo`, metadata văn bản. | `MOI_TIEP_NHAN`, `CHO_NHAP_CHI_TIET`, `CHO_OCR`, `DA_OCR`, `CHO_DUYET_LD` |
+| Văn thư đơn vị | Nhận văn bản, upload file, chạy OCR, đối soát metadata, cấp số đến, ghi sổ cấp 1 và chuyển phòng ban. | `fileUrl`, `ocrFields`, `ocrConfidence`, `bookEntryNo`, `receivedDate`, `assignedDept`, metadata văn bản. | `MOI_TIEP_NHAN`, `CHO_NHAP_CHI_TIET`, `CHO_OCR`, `DA_OCR`, `DA_CHUYEN_XU_LY` |
 | OCR AI | Bóc tách nội dung và gợi ý metadata. | Text OCR, metadata gợi ý, độ chính xác. | `CHO_OCR` -> `DA_OCR` |
-| Lãnh đạo đơn vị | Duyệt hướng xử lý, nhập ý kiến chỉ đạo, chọn phòng ban hoặc từ chối. | `assignedDept`, `ldNote`, workflow step lãnh đạo. | `CHO_DUYET_LD` -> `DA_CHUYEN_XU_LY` hoặc `TU_CHOI` |
-| Văn thư phòng ban | Nhận công văn về phòng, ghi sổ cấp 2, phân công cán bộ hoặc chuyển trưởng phòng. | `deptBookEntryNo`, `assignedStaff`, ghi chú xử lý. | `DA_CHUYEN_XU_LY` -> `DANG_XU_LY` |
-| Trưởng phòng | Tiếp nhận, phân công chuyên viên, theo dõi, đánh dấu hoàn tất. | `assignedStaff`, ghi chú phân công, kết quả hoàn tất. | `DA_CHUYEN_XU_LY`, `DANG_XU_LY`, `HOAN_TAT` |
-| Chuyên viên | Nhận nhiệm vụ, xử lý, cập nhật tiến độ/kết quả. | Trạng thái task, kết quả xử lý, báo cáo. | Task riêng: `cho_nhan`, `dang_xu_ly`, `hoan_thanh` |
+| Văn thư phòng ban | Nhận công văn về đúng phòng, đối chiếu bản ghi cấp 1, ghi sổ cấp 2 và chuyển trưởng phòng. Không chọn chuyên viên. | `deptBookEntryNo`, workflow step ghi sổ cấp 2. | `DA_CHUYEN_XU_LY` -> `CHO_PHAN_CONG` |
+| Trưởng phòng | Phân công chuyên viên, theo dõi tiến độ, duyệt kết quả; trình lãnh đạo khi cần. | `assignedStaff`, ghi chú phân công, quyết định duyệt/trình. | `CHO_PHAN_CONG` -> `DANG_XU_LY`; `CHO_DUYET_KET_QUA` -> `HOAN_TAT`/`CHO_DUYET_LD` |
+| Chuyên viên | Chỉ nhận nhiệm vụ đã được giao, nghiên cứu, nhập và gửi kết quả hoặc dự thảo phản hồi. Không ghi sổ và không tự phân công. | `specialistResult`, workflow step gửi kết quả. | `DANG_XU_LY` -> `CHO_DUYET_KET_QUA` |
+| Lãnh đạo đơn vị | Duyệt hoặc trả lại kết quả công văn đến khi trưởng phòng trình. | `ldNote`, workflow step duyệt/trả lại. | `CHO_DUYET_LD` -> `HOAN_TAT` hoặc `DANG_XU_LY` |
 | Hệ thống | Lưu lịch sử workflow, phục vụ tra cứu và báo cáo. | `workflow[]`, audit trail, dữ liệu tìm kiếm. | Mọi trạng thái |
 
 ---
@@ -238,7 +234,9 @@ Workflow này tương ứng với các màn:
 - Chuyên viên: `/cv/draft`
 - Trưởng phòng: `/tp/approve-outgoing`
 - Lãnh đạo đơn vị: `/ld/approve`, `/ld/sign`
-- Văn thư đơn vị: `/vtdv/outgoing`
+- Văn thư đơn vị: `/vtdv/documents?direction=outgoing`
+
+> Sơ đồ dưới đây là luồng nghiệp vụ đích. UI hiện chỉ mô phỏng xác thực Token và chưa có backend ký, hash tài liệu, file ký thật hoặc dịch vụ kiểm tra chữ ký.
 
 ```mermaid
 flowchart TB
@@ -275,20 +273,20 @@ flowchart TB
         LD7["Duyệt và chuyển sang ký số"]
     end
 
-    subgraph "Ký số / Ký mô phỏng"
+    subgraph "Ký số điện tử"
         K1["Mở màn ký số với đúng văn bản vừa duyệt"]
-        K2["Chọn ký mô phỏng hoặc ký số pháp lý"]
-        K3["Đặt vị trí chữ ký trên PDF"]
-        K4["Xác thực USB Token nếu ký số pháp lý"]
-        K5["Xác nhận ký"]
-        K6["Sinh file đã ký"]
+        K2["Đặt vị trí hiển thị chữ ký trên PDF"]
+        K3["Xác thực đúng người ký và chứng thư số"]
+        K4["Dịch vụ ký hash của đúng phiên bản đã khóa"]
+        K5["Kiểm tra chữ ký và file đầu ra"]
+        K6["Sinh file đã ký hợp lệ"]
     end
 
     subgraph "Văn thư đơn vị"
         VT1["Nhận văn bản đã ký"]
-        VT2["Phát hành văn bản"]
-        VT3["Ghi sổ công văn đi cấp 1"]
-        VT4["Gửi đến đơn vị nhận"]
+        VT2["Cấp số và ghi sổ công văn đi cấp 1"]
+        VT3["Đóng dấu điện tử trên bản phát hành cuối"]
+        VT4["Phát hành và gửi đến đơn vị nhận"]
         VT5["Lưu trữ hồ sơ phát hành"]
     end
 
@@ -350,8 +348,8 @@ flowchart TB
 | Chuyên viên | Soạn văn bản, nhập metadata, xem trước, lưu nháp, trình duyệt, sửa theo phản hồi. | Nội dung dự thảo, version, nơi nhận, loại văn bản, ghi chú. | `DU_THAO`, `CHO_DUYET_PHONG` |
 | Trưởng phòng | Kiểm tra nội dung, nhập ý kiến, duyệt cấp phòng hoặc trả lại. | `tpNote`, workflow step duyệt/trả lại. | `CHO_DUYET_PHONG` -> `CHO_DUYET_DON_VI` hoặc `DU_THAO` |
 | Lãnh đạo đơn vị | Duyệt cấp đơn vị, chọn ký số điện tử hoặc phát hành giấy, trả lại nếu cần. | `ldNote`, `signMethod`, workflow step lãnh đạo. | `CHO_DUYET_DON_VI` -> `CHO_KY_SO`, `CHO_PHAT_HANH_GIAY` hoặc `DU_THAO` |
-| Ký số/Ký mô phỏng | Đặt chữ ký, xác thực chứng thư số, xác nhận ký, sinh file đã ký. | Chữ ký, vị trí chữ ký, file PDF đã ký, thông tin chứng thư. | `CHO_KY_SO` -> `DA_KY_SO` |
-| Văn thư đơn vị | Phát hành, ghi sổ công văn đi, gửi văn bản, lưu trữ. | Số phát hành, ghi chú phát hành, thông tin gửi, hồ sơ lưu. | `DA_KY_SO`/`CHO_PHAT_HANH_GIAY` -> `DA_PHAT_HANH` -> `DA_GUI` -> `LUU_TRU` |
+| Người ký được giao đúng thẩm quyền | Đặt vị trí hiển thị, xác thực chứng thư, ký đúng phiên bản, kiểm tra file ký. Trưởng phòng chỉ thấy văn bản được ủy quyền; Lãnh đạo chỉ thấy văn bản được giao cho mình. | Người ký, phiên bản/hash, serial chứng thư, thời điểm, file ký và kết quả kiểm tra. | `CHO_KY_SO` -> `DA_KY_SO` |
+| Văn thư đơn vị | Kiểm tra bản đã ký, cấp số, ghi sổ cấp 1, đóng dấu điện tử/đóng dấu giấy, phát hành, gửi và lưu trữ. | Số phát hành, bằng chứng kiểm tra chữ ký/bản gốc, dấu cơ quan, thông tin gửi, hồ sơ lưu. | `DA_KY_SO`/`CHO_PHAT_HANH_GIAY` -> `DA_PHAT_HANH` -> `DA_GUI` -> `LUU_TRU` |
 | Admin | Duy trì tài khoản, vai trò, chứng thư số, OCR, nhật ký. | Dữ liệu nền và audit. | Không trực tiếp đổi trạng thái công văn nghiệp vụ. |
 
 ---
@@ -366,11 +364,15 @@ stateDiagram-v2
     MOI_TIEP_NHAN --> CHO_NHAP_CHI_TIET: "Văn thư tiếp nhận"
     CHO_NHAP_CHI_TIET --> CHO_OCR: "Gửi OCR"
     CHO_OCR --> DA_OCR: "OCR hoàn tất"
-    DA_OCR --> CHO_DUYET_LD: "Ghi sổ cấp 1"
-    CHO_DUYET_LD --> DA_CHUYEN_XU_LY: "Lãnh đạo chuyển phòng"
-    CHO_DUYET_LD --> TU_CHOI: "Lãnh đạo từ chối"
-    DA_CHUYEN_XU_LY --> DANG_XU_LY: "Phòng ban/Trưởng phòng nhận xử lý"
-    DANG_XU_LY --> HOAN_TAT: "Hoàn tất xử lý"
+    DA_OCR --> DA_CHUYEN_XU_LY: "Văn thư đơn vị ghi sổ cấp 1 và chuyển phòng"
+    DA_CHUYEN_XU_LY --> CHO_PHAN_CONG: "Văn thư phòng ban ghi sổ cấp 2"
+    CHO_PHAN_CONG --> DANG_XU_LY: "Trưởng phòng phân công Chuyên viên"
+    DANG_XU_LY --> CHO_DUYET_KET_QUA: "Chuyên viên gửi kết quả"
+    CHO_DUYET_KET_QUA --> DANG_XU_LY: "Trưởng phòng trả lại"
+    CHO_DUYET_KET_QUA --> HOAN_TAT: "Trưởng phòng duyệt hoàn tất"
+    CHO_DUYET_KET_QUA --> CHO_DUYET_LD: "Trưởng phòng trình Lãnh đạo"
+    CHO_DUYET_LD --> DANG_XU_LY: "Lãnh đạo trả lại"
+    CHO_DUYET_LD --> HOAN_TAT: "Lãnh đạo duyệt kết quả"
     HOAN_TAT --> LUU_TRU: "Lưu trữ hồ sơ"
     TU_CHOI --> LUU_TRU: "Lưu hồ sơ từ chối"
     LUU_TRU --> [*]
@@ -387,7 +389,7 @@ stateDiagram-v2
     CHO_DUYET_DON_VI --> DU_THAO: "Lãnh đạo trả lại"
     CHO_DUYET_DON_VI --> CHO_KY_SO: "Lãnh đạo chọn điện tử"
     CHO_DUYET_DON_VI --> CHO_PHAT_HANH_GIAY: "Lãnh đạo chọn bản giấy"
-    CHO_KY_SO --> DA_KY_SO: "Ký số/ký mô phỏng hoàn tất"
+    CHO_KY_SO --> DA_KY_SO: "Đúng người ký; chứng thư và file ký được xác minh"
     DA_KY_SO --> DA_PHAT_HANH: "Văn thư phát hành"
     CHO_PHAT_HANH_GIAY --> DA_PHAT_HANH: "Văn thư phát hành giấy"
     DA_PHAT_HANH --> DA_GUI: "Gửi đi"
@@ -403,11 +405,15 @@ stateDiagram-v2
 2. OCR chỉ là công cụ hỗ trợ bóc tách; văn thư phải đối soát metadata với bản gốc trước khi ghi sổ.
 3. Ý kiến chỉ đạo của lãnh đạo đối với công văn đến là bản ghi nghiệp vụ riêng trong workflow, không phải chữ ký lại lên công văn gốc.
 4. Với công văn mật/tối mật/tuyệt mật dạng giấy, văn thư chỉ ghi thông tin ngoài bì và chuyển nguyên trạng theo thẩm quyền.
-5. Ký số pháp lý chỉ áp dụng cho văn bản đi do đơn vị phát hành hoặc bản PDF cuối cùng thuộc thẩm quyền phát hành.
-6. Mọi thao tác phê duyệt, trả lại, ký, phát hành, gửi, lưu trữ phải ghi vào `workflow[]` hoặc audit log để tra cứu trách nhiệm.
-7. Sổ công văn cấp 1 thuộc văn thư đơn vị; sổ cấp 2 thuộc phòng ban. Hai sổ không thay thế nhau.
-8. Khi văn bản bị trả lại, người soạn phải chỉnh sửa tạo version mới trước khi trình lại.
-9. Màn ký số hiện đang mô phỏng thao tác ký trên UI; khi nối backend cần cập nhật trạng thái nghiệp vụ từ `CHO_KY_SO` sang `DA_KY_SO` sau khi file ký hợp lệ được sinh ra.
+5. Ghi sổ cấp 1 là bản ghi gốc do Văn thư đơn vị thực hiện; ghi sổ cấp 2 là bản ghi nghiệp vụ của phòng ban và phải tham chiếu số cấp 1.
+6. Văn thư phòng ban không phân công chuyên viên. Quyền phân công và duyệt kết quả thuộc Trưởng phòng; Chuyên viên chỉ xử lý văn bản được giao.
+7. Ký số chỉ áp dụng cho văn bản đi thuộc thẩm quyền phát hành; ảnh chữ ký hoặc vị trí hiển thị không phải chữ ký số.
+8. Hàng đợi ký phải yêu cầu đồng thời `assignedSignerRole` và `assignedSignerId` khớp chính xác; thiếu một trong hai trường thì không ai được ký.
+9. Mọi thao tác phê duyệt, trả lại, ký, phát hành, gửi, lưu trữ phải ghi vào `workflow[]` hoặc audit log để tra cứu trách nhiệm.
+10. Sổ công văn cấp 1 thuộc văn thư đơn vị; sổ cấp 2 thuộc phòng ban. Hai sổ không thay thế nhau.
+11. Khi văn bản bị trả lại, người soạn phải chỉnh sửa tạo version mới trước khi trình lại.
+12. Màn ký số hiện đang mô phỏng thao tác trên UI; production chỉ chuyển `CHO_KY_SO` sang `DA_KY_SO` sau khi backend trả file ký và kết quả xác minh hợp lệ.
+13. Trưởng phòng chỉ được ký khi có bản ghi ủy quyền đang hiệu lực, đúng người, đúng phòng soạn thảo và đúng phạm vi văn bản; sau khi ký bản ghi ủy quyền chuyển sang trạng thái đã sử dụng.
 
 ---
 
@@ -415,14 +421,109 @@ stateDiagram-v2
 
 | Màn hình | Đối tượng | Workflow liên quan |
 | --- | --- | --- |
-| `/vtdv/receive` | Văn thư đơn vị | Tải lên -> OCR -> đối soát metadata -> ghi sổ tiếp nhận. |
-| `/vtdv/incoming` | Văn thư đơn vị | Quản lý công văn đến, gửi OCR, ghi sổ cấp 1, chuyển lãnh đạo. |
-| `/ld/approve` | Lãnh đạo đơn vị | Duyệt công văn đến, duyệt công văn đi, chọn ký số hoặc giấy. |
-| `/vtpb/incoming` | Văn thư phòng ban | Ghi sổ cấp 2, phân công cán bộ hoặc chuyển trưởng phòng. |
-| `/tp/approve-incoming` | Trưởng phòng | Nhận công văn phòng, phân công, hoàn tất. |
-| `/cv/tasks` | Chuyên viên | Nhận nhiệm vụ, cập nhật tiến độ/kết quả. |
+| `/vtdv/receive` | Văn thư đơn vị | Tải lên -> OCR -> đối soát metadata -> cấp số đến -> ghi sổ cấp 1 -> chuyển phòng. |
+| `/vtdv/documents` | Văn thư đơn vị | Workspace hợp nhất công văn đến/đi, hàng đợi cần xử lý, ghi sổ cấp 1, phát hành và tra cứu. |
+| `/ld/approve` | Lãnh đạo đơn vị | Duyệt kết quả công văn đến được trưởng phòng trình; duyệt công văn đi, chọn tự ký số, ủy quyền đúng Trưởng phòng hoặc phát hành giấy. |
+| `/vtpb/documents` | Văn thư phòng ban | Workspace văn bản phòng ban; đối chiếu số cấp 1 -> ghi sổ cấp 2 -> chuyển trưởng phòng; không phân công chuyên viên. |
+| `/tp/approve-incoming` | Trưởng phòng | Phân công chuyên viên, duyệt/trả lại kết quả, trình lãnh đạo khi cần. |
+| `/cv/tasks` | Chuyên viên | Xử lý đúng nhiệm vụ được giao và gửi kết quả/dự thảo cho trưởng phòng; không ghi sổ. |
 | `/cv/draft` | Chuyên viên | Soạn công văn đi, lưu nháp, trình trưởng phòng. |
 | `/tp/approve-outgoing` | Trưởng phòng | Duyệt công văn đi cấp phòng, trả lại hoặc trình lãnh đạo. |
-| `/ld/sign` | Lãnh đạo đơn vị/Trưởng phòng theo route dùng chung | Đặt chữ ký, ký mô phỏng/ký số pháp lý. |
-| `/vtdv/outgoing` | Văn thư đơn vị | Phát hành, ghi sổ gửi đi, lưu trữ. |
-| `/search`, `/{role}/search` | Tất cả vai trò được cấp quyền | Tra cứu metadata, mở chi tiết văn bản, xem lịch sử. |
+| `/ld/sign`, `/tp/sign` | Người ký được giao | Đặt vị trí hiển thị, mô phỏng xác thực Token và xác nhận ký; hàng đợi yêu cầu đúng role, đúng ID và ủy quyền còn hiệu lực đối với Trưởng phòng. |
+| `/{role}/documents` | Tất cả vai trò được cấp quyền | Màn hợp nhất Đến/Đi. VTDV quản lý sổ cấp 1; VTPB quản lý sổ cấp 2; TP/LD xem đúng phạm vi; CV chỉ xem văn bản được giao hoặc do mình soạn. |
+
+---
+
+## 9. Kết quả phân tích lại chức năng ký số
+
+### 9.1. Các lỗi đã nhận diện trong bản mẫu cũ
+
+| Vấn đề | Rủi ro | Hướng xử lý |
+| --- | --- | --- |
+| “Ký mô phỏng” cũng đặt `DA_KY_SO` | Ảnh chữ ký bị hiểu sai là chữ ký số | Bỏ nhánh hoàn tất bằng ảnh; vị trí hiển thị chỉ là bước chuẩn bị trước xác thực chứng thư. |
+| Nút xác thực Token không có xử lý | Có thể hoàn tất mà chưa xác thực | Bắt buộc hoàn tất bước xác thực trước nút xác nhận; production phải nhận kết quả từ dịch vụ CA. |
+| TP và LD nhìn chung một hàng đợi | Ký sai người hoặc vượt thẩm quyền | Lọc theo `assignedSignerRole` và `assignedSignerId`; văn bản không được giao không xuất hiện. |
+| Nội dung đầy đủ chỉ nằm ở state màn soạn | Người duyệt/ký có thể xem khác bản Chuyên viên soạn | Lưu `content` và `draftVersion` vào cùng `OutboundDoc`; production cần khóa version/hash trước ký. |
+| Preview luôn hiện “Đã ký – Nguyễn Văn A” | Dự thảo chưa ký bị trình bày sai | Chỉ hiện thông tin ký sau trạng thái đã ký; văn bản trước ký hiển thị “Chưa ký”. |
+| Văn thư phát hành ngay sau nhánh giấy/ký số | Thiếu kiểm tra bản ký và dấu cơ quan | Bắt buộc xác nhận bản ký; nhánh điện tử có bước đóng dấu điện tử trước phát hành. |
+
+### 9.2. Phạm vi đã triển khai trong prototype
+
+- Hàng đợi ký yêu cầu đúng vai trò, đúng ID người ký; không còn cơ chế cho phép mặc định khi thiếu dữ liệu gán.
+- Lãnh đạo có hai lựa chọn tách biệt: tự ký số hoặc ủy quyền đích danh Trưởng phòng ký trong phạm vi duy nhất một văn bản.
+- Ủy quyền lưu mã tham chiếu, người giao, người nhận, chức danh, phòng soạn thảo, thời điểm và trạng thái `active/consumed/revoked`.
+- Trưởng phòng chỉ thấy văn bản thuộc đúng phòng và có ủy quyền `active`; văn bản giao Lãnh đạo hoặc ủy quyền đã sử dụng không xuất hiện.
+- Văn bản vừa được Lãnh đạo duyệt được mở đúng vào màn ký.
+- Vị trí hiển thị không còn tự chuyển văn bản sang `DA_KY_SO`, đồng thời không thể mở bước xác thực khi chưa đặt vị trí.
+- Bắt buộc thực hiện bước xác thực Token mô phỏng trước khi hoàn tất.
+- Bản xem trước khi Trưởng phòng ký hiển thị đúng tư cách `TUQ. GIÁM ĐỐC / TRƯỞNG PHÒNG CNTT`.
+- Lưu người ký, thời điểm, serial chứng thư và cờ `signatureStatus: simulated_verified`.
+- Nút từ chối ký bắt buộc nhập lý do, thu hồi ủy quyền, dọn metadata ký cũ, trả văn bản về Chuyên viên chỉnh sửa và ghi workflow.
+- Văn thư phải xác nhận kiểm tra chữ ký/bản ký tay; nhánh điện tử phải xác nhận đóng dấu điện tử trước khi cấp số, ghi sổ và phát hành.
+
+### 9.3. Phần bắt buộc khi triển khai production
+
+Prototype chưa phải dịch vụ ký số pháp lý. Backend cần bổ sung: lưu file nguồn bất biến, hash/version locking, xác thực chứng thư và PIN, ký bằng CA/HSM/USB Token, sinh PDF ký thật, kiểm tra chuỗi chứng thư và dấu thời gian, lưu artifact trước/sau ký, cấp số duy nhất, đóng dấu điện tử trên bản phát hành cuối, audit log bất biến và xử lý đồng thời.
+
+---
+
+## 10. Ma trận RBAC nghiệp vụ chuẩn hóa
+
+Quyền dưới đây là quyền nghiệp vụ tối đa của từng vai trò. Quyền xem còn phải áp dụng phạm vi dữ liệu: toàn hệ thống, toàn đơn vị, đúng phòng ban hoặc đúng cá nhân được giao.
+
+| Nghiệp vụ | Admin | VTDV | VTPB | TP | LĐ | CV |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Quản lý người dùng, vai trò, phòng ban, cấu hình | Có | — | — | — | — | — |
+| Tiếp nhận, OCR, đối soát công văn đến | — | Có | — | — | — | — |
+| Cấp số đến, ghi sổ cấp 1, chuyển phòng | — | Có | — | — | — | — |
+| Ghi sổ cấp 2 và chuyển Trưởng phòng | — | — | Có | — | — | — |
+| Phân công Chuyên viên, duyệt kết quả phòng | — | — | — | Có | — | — |
+| Xử lý nhiệm vụ được giao, soạn dự thảo | — | — | — | — | — | Có |
+| Duyệt dự thảo cấp phòng | — | — | — | Có | — | — |
+| Duyệt cấp đơn vị, chọn người/phương thức ký | — | — | — | — | Có | — |
+| Ký trực tiếp | — | — | — | — | Có, khi được gán đúng ID | — |
+| Ký theo ủy quyền | — | — | — | Có, khi ủy quyền còn hiệu lực | — | — |
+| Cấp số đi, đóng dấu, phát hành, gửi, lưu trữ | — | Có | — | — | — | — |
+| Xem tiến độ trình ký và kho văn bản công khai | Có | Có | Có | Có | Có | Có |
+
+Các điều kiện không được bỏ qua:
+
+1. Admin quản trị cấu hình và tài khoản nhưng không thay các vai trò nghiệp vụ phê duyệt, ký hoặc phát hành.
+2. VTPB không được phân công Chuyên viên; TP không được ghi sổ cấp 2 thay VTPB.
+3. TP chỉ ký khi đủ cả `assignedSignerRole = tp`, `assignedSignerId` đúng tài khoản, đúng phòng soạn và bản ghi ủy quyền đang `active`.
+4. LĐ chỉ ký trực tiếp khi đủ cả `assignedSignerRole = ld`, `assignedSignerId` đúng tài khoản và `signingAuthority = direct`.
+5. Văn bản ký xong chưa phải văn bản đã phát hành. VTDV phải kiểm tra bản ký, cấp số, ghi sổ, đóng dấu và phát hành.
+
+---
+
+## 11. Tài khoản và 10 tình huống dữ liệu mẫu để kiểm thử
+
+### 11.1. Tài khoản demo
+
+| Vai trò | Tên đăng nhập | Mật khẩu |
+| --- | --- | --- |
+| Admin | `admin` | `admin123` |
+| Văn thư đơn vị | `vtdv` | `vtdv123` |
+| Văn thư phòng ban | `vtpb` | `vtpb123` |
+| Trưởng phòng | `truongphong` | `tp123` |
+| Lãnh đạo đơn vị | `lanhdao` | `ld123` |
+| Chuyên viên | `chuyenvien` | `cv123` |
+
+Trang đăng nhập cũng có nút đăng nhập nhanh theo từng vai trò. Dữ liệu prototype được giữ trong React Context nên tải lại trang sẽ đưa dữ liệu về trạng thái mẫu ban đầu.
+
+### 11.2. Tình huống kiểm thử
+
+| # | Dữ liệu mẫu | Điểm bắt đầu | Các vai trò cần test | Kết quả mong đợi |
+| --- | --- | --- | --- | --- |
+| 1 | `ĐT-2024/151` (`ib2`) | `MOI_TIEP_NHAN` | VTDV | Tiếp nhận → nhập chi tiết/OCR → đối soát → cấp số đến cấp 1 → chuyển đúng phòng. |
+| 2 | `ĐT-2024/148` (`ib3`, Mật) | `DA_CHUYEN_XU_LY` | VTPB | Chỉ thấy trong đúng phạm vi; đối chiếu số cấp 1 → ghi sổ cấp 2 → chuyển TP, không có nút phân công CV. |
+| 3 | `123/UBND-VP` (`ib5`) | `CHO_PHAN_CONG` | TP | TP xem đủ hai số sổ, chọn CV và hạn xử lý → trạng thái `DANG_XU_LY`. |
+| 4 | `77/STTTT-CĐS` (`ib6`) | `DANG_XU_LY` | CV → TP | CV nhập kết quả và trình; TP duyệt hoàn tất, trả lại hoặc trình LĐ. |
+| 5 | `ĐT-2024/152` (`ib1`) | `CHO_DUYET_KET_QUA` | TP → LĐ | TP duyệt kết quả hoặc trình LĐ; nếu trình, LĐ duyệt/trả lại và lịch sử phải ghi đủ người, thời điểm, ý kiến. |
+| 6 | `CV-2024/061` (`ob1`) | `DU_THAO` | CV → TP | CV hoàn thiện dự thảo, trình TP; TP duyệt cấp phòng hoặc trả lại tạo phiên bản mới. |
+| 7 | `CV-2024/058` (`ob3`) | `CHO_DUYET_DON_VI` | LĐ | LĐ chọn một trong ba nhánh: tự ký điện tử, ủy quyền TP đúng phòng hoặc phát hành giấy; không được đồng thời chọn nhiều nhánh. |
+| 8 | `125/BC-VP` (`ob6`) | `CHO_KY_SO`, ký trực tiếp | LĐ | Chỉ tài khoản `lanhdao` thấy trong hàng đợi ký; đặt vị trí → xác thực Token mô phỏng → ký → `DA_KY_SO`. TP không được ký văn bản này. |
+| 9 | `256/TTr-CNTT` (`ob7`) | `CHO_KY_SO`, ủy quyền `UQ-2026/017` | TP | Chỉ tài khoản `truongphong` thấy; hiển thị tư cách `TUQ. GIÁM ĐỐC`; ký xong ủy quyền chuyển `consumed`. LĐ không ký thay ở hàng đợi trực tiếp. |
+| 10 | `124/QĐ-VP` (`ob8`), `88/STTTT-CNTT` (`ob5`), `78/BC-CNTT` (`ob9`) | `DA_PHAT_HANH` / `DA_GUI` / `LUU_TRU` | Tất cả vai trò | Trang “Văn bản đã phát hành” tìm/lọc được dữ liệu; bấm dòng hoặc icon mắt mở chi tiết, người ký, nơi nhận và lịch sử phát hành. |
+
+Ngoài các luồng trên, `67/TTr-VP` (`ob10`) dùng để kiểm thử riêng nhánh bản giấy: VTDV phải đối chiếu bản gốc đã ký trước khi cấp số và phát hành.

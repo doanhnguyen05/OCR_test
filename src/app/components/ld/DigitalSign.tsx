@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useMemo, useState, useRef } from "react";
 import { useLocation } from "react-router";
 import { motion, AnimatePresence } from "motion/react";
 import {
@@ -9,6 +9,8 @@ import {
 } from "lucide-react";
 import { useDocuments } from "../../context/DocumentContext";
 import type { OutboundDoc } from "../../context/DocumentContext";
+import { useRole } from "../../context/RoleContext";
+import { canUserSignDocument } from "../../utils/signingAuthorization";
 
 type SignMethod = "draw" | "upload" | "saved" | "text";
 type SignMode = "visual" | "digital";
@@ -21,7 +23,11 @@ const SAVED_SIGS = [
 
 type PlacedSig = { id: number; x: number; y: number; w: number; h: number };
 
-function createPdfLines(document: OutboundDoc) {
+function createPdfLines(document: OutboundDoc, signerPosition?: string) {
+  const bodyLines = (document.content || document.summary).split("\n");
+  const signatureHeading = document.signingAuthority === "delegated"
+    ? ["TUQ. GIÁM ĐỐC", (signerPosition || "TRƯỞNG PHÒNG").toUpperCase()]
+    : [(signerPosition || "GIÁM ĐỐC").toUpperCase()];
   return [
     "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM",
     "Độc lập - Tự do - Hạnh phúc",
@@ -39,7 +45,7 @@ function createPdfLines(document: OutboundDoc) {
     "văn thư; Thực hiện kế hoạch công tác và chương trình chuyển đổi số của đơn vị:",
     "",
     "I. NỘI DUNG",
-    document.summary,
+    ...bodyLines,
     "",
     "II. YÊU CẦU THỰC HIỆN",
     "1. Các đơn vị liên quan chủ động phối hợp và triển khai đúng tiến độ.",
@@ -51,33 +57,52 @@ function createPdfLines(document: OutboundDoc) {
     "",
     "",
     "",
-    "                                    GIÁM ĐỐC",
+    ...signatureHeading.map(line => `                                    ${line}`),
   ];
 }
 
 export default function DigitalSign() {
   const location = useLocation();
+  const { user } = useRole();
   const { outbound, updateOutboundStatus } = useDocuments();
   const fromApprove = location.state as { docId?: string; refNo?: string; title?: string } | null;
-  const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
+  const [selectedDocId, setSelectedDocId] = useState<string | null>(() => fromApprove?.docId || null);
   const [mode, setMode] = useState<SignMode>("visual");
   const [method, setMethod] = useState<SignMethod>("saved");
   const [selectedFont, setSelectedFont] = useState(FONTS[0]);
-  const [textName, setTextName] = useState("Nguyễn Văn A");
+  const [textName, setTextName] = useState(user?.name || "Người ký");
   const [selectedSaved, setSelectedSaved] = useState(SAVED_SIGS[0]);
   const [placedSigs, setPlacedSigs] = useState<PlacedSig[]>([]);
   const [zoom, setZoom] = useState(100);
   const [page, setPage] = useState(1);
   const [done, setDone] = useState(false);
+  const [tokenVerified, setTokenVerified] = useState(false);
+  const [showRejectForm, setShowRejectForm] = useState(false);
+  const [rejectionReason, setRejectionReason] = useState("");
   const [isDrawing, setIsDrawing] = useState(false);
   const [hasDrawing, setHasDrawing] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const lastPos = useRef<{ x: number; y: number } | null>(null);
   const pdfRef = useRef<HTMLDivElement>(null);
   const PAGES = 2;
-  const pendingDocuments = outbound.filter(document => document.current_status === "CHO_KY_SO");
-  const selectedDocument = outbound.find(document => document.id === selectedDocId) || null;
-  const pdfLines = selectedDocument ? createPdfLines(selectedDocument) : [];
+  const pendingDocuments = useMemo(
+    () => outbound.filter(document => canUserSignDocument(document, user)),
+    [outbound, user],
+  );
+  const selectedDocument = useMemo(() => {
+    const document = outbound.find(item => item.id === selectedDocId);
+    if (!document) return null;
+    return done || canUserSignDocument(document, user) ? document : null;
+  }, [done, outbound, selectedDocId, user]);
+  const pdfLines = selectedDocument ? createPdfLines(selectedDocument, user?.position) : [];
+  const pageTitle = user?.role === "tp" ? "Ký số được ủy quyền" : "Ký số văn bản";
+  const signerInitials = (user?.name || "NK")
+    .split(" ")
+    .filter(Boolean)
+    .map(part => part[0])
+    .join("")
+    .slice(-3)
+    .toUpperCase();
 
   // Canvas drawing
   const getPos = (e: React.MouseEvent | React.TouchEvent) => {
@@ -128,19 +153,6 @@ export default function DigitalSign() {
 
   const removeSig = (id: number) => setPlacedSigs(prev => prev.filter(s => s.id !== id));
 
-  const getSignaturePreview = () => {
-    if (method === "text") return (
-      <span className="text-2xl font-bold italic text-blue-900" style={{ fontFamily: selectedFont }}>{textName}</span>
-    );
-    if (method === "draw" && hasDrawing) return (
-      <canvas ref={canvasRef} className="w-full h-full" style={{ display: "block" }} />
-    );
-    if (method === "saved") return (
-      <span className="text-xl font-bold italic text-blue-900" style={{ fontFamily: "Dancing Script, cursive" }}>{selectedSaved.name.includes("viết tắt") ? "NVA" : "Nguyễn Văn A"}</span>
-    );
-    return <span className="text-gray-400 text-sm">Chữ ký</span>;
-  };
-
   const resetEditor = () => {
     setMode("visual");
     setMethod("saved");
@@ -149,6 +161,9 @@ export default function DigitalSign() {
     setPage(1);
     setDone(false);
     setHasDrawing(false);
+    setTokenVerified(false);
+    setShowRejectForm(false);
+    setRejectionReason("");
   };
 
   const selectDocument = (documentId: string) => {
@@ -162,24 +177,77 @@ export default function DigitalSign() {
   };
 
   const completeSigning = () => {
-    if (!selectedDocument) return;
+    if (
+      !selectedDocument ||
+      !user ||
+      mode !== "digital" ||
+      !tokenVerified ||
+      placedSigs.length === 0 ||
+      !canUserSignDocument(selectedDocument, user)
+    ) return;
+    const signedAt = new Date().toLocaleString("vi-VN");
+    const isDelegated = selectedDocument.signingAuthority === "delegated";
     updateOutboundStatus(
       selectedDocument.id,
       "DA_KY_SO",
       {
         status: "DA_KY_SO",
-        actor: "Người ký",
+        actor: user.name,
         timestamp: new Date().toLocaleString("vi-VN", {
           day: "2-digit",
           month: "2-digit",
           hour: "2-digit",
           minute: "2-digit",
         }),
-        note: mode === "digital" ? "Đã ký số pháp lý" : "Đã ký mô phỏng",
+        note: isDelegated
+          ? `Đã hoàn tất mô phỏng ký số theo ủy quyền ${selectedDocument.signingDelegation?.authorizationRef || ""}; cần kiểm tra file thật khi triển khai production`
+          : "Đã hoàn tất mô phỏng ký số; cần dịch vụ ký và kiểm tra file thật khi triển khai production",
       },
-      mode === "digital" ? { signMethod: "electronic" } : undefined,
+      {
+        signMethod: "electronic",
+        signer: user.name,
+        signedAt,
+        certificateSerial: "3A:F2:8B:1C",
+        signatureStatus: "simulated_verified",
+        signingDelegation: selectedDocument.signingDelegation
+          ? { ...selectedDocument.signingDelegation, status: "consumed" }
+          : undefined,
+      },
     );
     setDone(true);
+  };
+
+  const rejectSigning = () => {
+    if (!showRejectForm) {
+      setShowRejectForm(true);
+      return;
+    }
+    if (!selectedDocument || !user || !rejectionReason.trim() || !canUserSignDocument(selectedDocument, user)) return;
+    updateOutboundStatus(
+      selectedDocument.id,
+      "DU_THAO",
+      {
+        status: "DU_THAO",
+        actor: user.name,
+        timestamp: new Date().toLocaleString("vi-VN"),
+        note: `Từ chối ký và trả lại Chuyên viên chỉnh sửa: ${rejectionReason.trim()}`,
+      },
+      {
+        assignedSignerRole: undefined,
+        assignedSignerId: undefined,
+        signer: undefined,
+        signingAuthority: undefined,
+        signingDelegation: selectedDocument.signingDelegation
+          ? { ...selectedDocument.signingDelegation, status: "revoked" }
+          : undefined,
+        signedAt: undefined,
+        certificateSerial: undefined,
+        signatureStatus: "rejected",
+        digitalSignatureVerified: undefined,
+        electronicSealApplied: undefined,
+      },
+    );
+    returnToQueue();
   };
 
   if (done && selectedDocument) return (
@@ -190,13 +258,27 @@ export default function DigitalSign() {
           initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", delay: 0.2 }}>
           <CheckCircle className="w-8 h-8 text-green-600" />
         </motion.div>
-        <h2 className="text-xl font-bold text-gray-900 mb-2">Ký thành công!</h2>
-        <p className="text-gray-500 text-sm mb-4">Văn bản {selectedDocument.refNo} đã được ký {mode === "digital" ? "số pháp lý" : "mô phỏng"}.</p>
+        <h2 className="text-xl font-bold text-gray-900 mb-2">
+          {selectedDocument.signingAuthority === "delegated" ? "Mô phỏng ký số ủy quyền hoàn tất" : "Mô phỏng ký số hoàn tất"}
+        </h2>
+        <p className="text-gray-500 text-sm mb-4">
+          Văn bản {selectedDocument.refNo} đã qua đủ bước đặt vị trí và xác thực chứng thư trong bản mẫu.
+        </p>
         <div className="bg-gray-50 rounded-xl p-4 text-left text-xs space-y-2 mb-5">
-          {[["Số văn bản", selectedDocument.refNo], ["Người ký", "Nguyễn Văn A"], ["Thời gian", new Date().toLocaleString("vi-VN")], ["Loại chữ ký", mode === "digital" ? "Chữ ký số RSA-SHA256" : "Ký mô phỏng (Visual)"], ["Số chữ ký", String(placedSigs.length || 1)]].map(([k, v]) => (
+          {[
+            ["Số văn bản", selectedDocument.refNo],
+            ["Người ký", user?.name || "—"],
+            ["Thẩm quyền", selectedDocument.signingAuthority === "delegated" ? `Ủy quyền bởi ${selectedDocument.signingDelegation?.delegatedByName || "Lãnh đạo"}` : "Trực tiếp"],
+            ["Thời gian", new Date().toLocaleString("vi-VN")],
+            ["Chứng thư", "USB Token (mô phỏng)"],
+            ["Vị trí hiển thị", String(placedSigs.length)],
+          ].map(([k, v]) => (
             <div key={k} className="flex justify-between"><span className="text-gray-500">{k}:</span><span className="font-medium text-gray-800">{v}</span></div>
           ))}
         </div>
+        <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-xl p-3 mb-4">
+          Bản demo chưa sinh PDF ký thật. Khi triển khai chính thức, chỉ cập nhật “Đã ký số” sau khi backend trả về file và kết quả kiểm tra chữ ký hợp lệ.
+        </p>
         <button onClick={returnToQueue} className="w-full bg-blue-600 text-white py-2.5 rounded-xl text-sm font-medium hover:bg-blue-700">Ký văn bản khác</button>
       </motion.div>
     </div>
@@ -207,16 +289,20 @@ export default function DigitalSign() {
       <div className="h-full overflow-y-auto p-4 sm:p-6">
         <div className="max-w-6xl mx-auto">
           <motion.div initial={{ y: -12, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
-            <h1 className="text-xl font-bold text-gray-900">Ký số văn bản</h1>
-            <p className="text-sm text-gray-500 mt-1">Chọn công văn cần ký trước khi thiết lập và xác nhận chữ ký.</p>
+            <h1 className="text-xl font-bold text-gray-900">{pageTitle}</h1>
+            <p className="text-sm text-gray-500 mt-1">
+              {user?.role === "tp"
+                ? "Chỉ hiển thị công văn được Lãnh đạo ủy quyền đích danh, thuộc đúng phòng soạn thảo."
+                : "Chỉ hiển thị công văn được giao đúng người ký và đúng thẩm quyền."}
+            </p>
           </motion.div>
 
           <div className="mt-6 bg-white border border-gray-200 rounded-2xl p-4 sm:p-5">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {[
                 { number: "1", label: "Chọn công văn", active: true },
-                { number: "2", label: "Thiết lập chữ ký", active: false },
-                { number: "3", label: "Xác nhận ký", active: false },
+                { number: "2", label: "Đặt vị trí hiển thị", active: false },
+                { number: "3", label: "Xác thực & ký", active: false },
               ].map(step => (
                 <div key={step.number} className={`flex items-center gap-3 rounded-xl px-3 py-2.5 ${step.active ? "bg-blue-50 border border-blue-200" : "bg-gray-50 border border-gray-100"}`}>
                   <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold ${step.active ? "bg-blue-600 text-white" : "bg-gray-200 text-gray-500"}`}>
@@ -238,9 +324,9 @@ export default function DigitalSign() {
                 <div className="w-16 h-16 bg-gray-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
                   <Inbox className="w-8 h-8 text-gray-400" />
                 </div>
-                <h2 className="text-lg font-bold text-gray-900">Không có công văn nào cần ký số</h2>
+                <h2 className="text-lg font-bold text-gray-900">Không có công văn được giao ký</h2>
                 <p className="text-sm text-gray-500 mt-2 leading-relaxed">
-                  Danh sách sẽ tự động cập nhật khi có công văn đã được phê duyệt và chuyển sang trạng thái chờ ký số.
+                  Danh sách chỉ cập nhật khi văn bản đã được phê duyệt và gán cho đúng tài khoản người ký.
                 </p>
               </div>
             </motion.div>
@@ -270,6 +356,11 @@ export default function DigitalSign() {
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-mono text-xs font-semibold text-blue-600">{document.refNo}</span>
                             <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-medium">Chờ ký số</span>
+                            {document.signingAuthority === "delegated" && (
+                              <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 font-medium">
+                                Ủy quyền · {document.signingDelegation?.authorizationRef}
+                              </span>
+                            )}
                             {isRecommended && <span className="text-[11px] px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-medium">Vừa phê duyệt</span>}
                           </div>
                           <h3 className="font-semibold text-gray-900 mt-1.5 group-hover:text-blue-700">{document.title}</h3>
@@ -280,7 +371,7 @@ export default function DigitalSign() {
                           </div>
                         </div>
                         <span className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-semibold group-hover:bg-blue-700 shrink-0">
-                          <PenTool className="w-4 h-4" /> Chọn để ký
+                          <PenTool className="w-4 h-4" /> Mở quy trình ký
                         </span>
                       </div>
                     </button>
@@ -309,7 +400,7 @@ export default function DigitalSign() {
         </button>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <h1 className="font-bold text-gray-900 truncate">Ký số văn bản</h1>
+            <h1 className="font-bold text-gray-900 truncate">{pageTitle}</h1>
             <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-medium shrink-0">Chờ ký số</span>
           </div>
           <p className="text-xs text-gray-500 mt-0.5 truncate">{docLabel} · {docTitle}</p>
@@ -328,8 +419,18 @@ export default function DigitalSign() {
             <span className="text-xs font-mono bg-white/20 px-1.5 py-0.5 rounded ml-1">{docLabel}</span>
             <span className="text-xs text-blue-200 ml-2 truncate hidden sm:inline">{docTitle}</span>
           </div>
-          <span className="text-xs bg-white/20 px-2.5 py-1 rounded-lg font-medium flex-shrink-0">Đặt chữ ký rồi xác nhận ký</span>
+          <span className="text-xs bg-white/20 px-2.5 py-1 rounded-lg font-medium flex-shrink-0">Đặt vị trí → Xác thực → Ký</span>
         </motion.div>
+      )}
+      {selectedDocument.signingAuthority === "delegated" && selectedDocument.signingDelegation && (
+        <div className="bg-amber-50 border-b border-amber-200 px-5 py-2.5 flex items-center gap-3 text-amber-800 flex-shrink-0">
+          <Shield className="w-4 h-4 shrink-0" />
+          <div className="min-w-0 text-xs leading-relaxed">
+            <span className="font-semibold">Ký theo ủy quyền {selectedDocument.signingDelegation.authorizationRef}</span>
+            <span> · Người ủy quyền: {selectedDocument.signingDelegation.delegatedByName}</span>
+            <span> · Phạm vi duy nhất văn bản {selectedDocument.refNo}</span>
+          </div>
+        </div>
       )}
 
     <div className="flex flex-1 overflow-hidden">
@@ -364,7 +465,7 @@ export default function DigitalSign() {
                 <div className="absolute inset-0 flex items-center justify-center">
                   {method === "text"
                     ? <span className="text-base font-bold italic text-blue-800" style={{ fontFamily: selectedFont }}>{textName}</span>
-                    : <span className="text-base font-bold italic text-blue-800" style={{ fontFamily: "Dancing Script, cursive" }}>Nguyễn Văn A</span>}
+                    : <span className="text-base font-bold italic text-blue-800" style={{ fontFamily: "Dancing Script, cursive" }}>{textName}</span>}
                 </div>
                 <div className="absolute -top-5 left-0 right-0 flex justify-center opacity-0 group-hover:opacity-100">
                   <span className="text-[10px] bg-blue-600 text-white px-1.5 py-0.5 rounded">Kéo để di chuyển</span>
@@ -390,17 +491,20 @@ export default function DigitalSign() {
       <div className="w-80 bg-white flex flex-col overflow-hidden border-l border-gray-200">
         {/* Mode selector */}
         <div className="px-4 py-4 border-b border-gray-100">
-          <h3 className="font-semibold text-gray-900 text-sm mb-3">Chế độ ký</h3>
+          <h3 className="font-semibold text-gray-900 text-sm mb-3">Các bước ký số</h3>
           <div className="grid grid-cols-2 gap-2">
             <button onClick={() => setMode("visual")}
               className={`py-2.5 px-3 rounded-xl border-2 text-xs font-medium transition-all ${mode === "visual" ? "border-blue-500 bg-blue-50 text-blue-700" : "border-gray-200 text-gray-600 hover:border-gray-300"}`}>
               <PenTool className="w-4 h-4 mx-auto mb-1" />
-              Ký mô phỏng
+              1. Vị trí hiển thị
             </button>
-            <button onClick={() => setMode("digital")}
-              className={`py-2.5 px-3 rounded-xl border-2 text-xs font-medium transition-all ${mode === "digital" ? "border-green-500 bg-green-50 text-green-700" : "border-gray-200 text-gray-600 hover:border-gray-300"}`}>
+            <button
+              onClick={() => setMode("digital")}
+              disabled={placedSigs.length === 0}
+              title={placedSigs.length === 0 ? "Cần đặt vị trí chữ ký trước khi xác thực" : undefined}
+              className={`py-2.5 px-3 rounded-xl border-2 text-xs font-medium transition-all disabled:opacity-50 disabled:cursor-not-allowed ${mode === "digital" ? "border-green-500 bg-green-50 text-green-700" : "border-gray-200 text-gray-600 hover:border-gray-300"}`}>
               <Shield className="w-4 h-4 mx-auto mb-1" />
-              Ký số pháp lý
+              2. Xác thực chứng thư
             </button>
           </div>
         </div>
@@ -436,7 +540,7 @@ export default function DigitalSign() {
                           className={`w-full flex items-center gap-3 p-3 rounded-xl border-2 transition-all ${selectedSaved.id === sig.id ? "border-blue-500 bg-blue-50" : "border-gray-200 hover:border-gray-300"}`}>
                           <div className="w-16 h-9 bg-gray-50 rounded-lg flex items-center justify-center border border-gray-100 flex-shrink-0">
                             <span className="text-base italic font-bold text-blue-800" style={{ fontFamily: "Dancing Script, cursive" }}>
-                              {sig.name.includes("viết tắt") ? "NVA" : "NVA"}
+                              {signerInitials}
                             </span>
                           </div>
                           <div className="flex-1 text-left">
@@ -508,7 +612,7 @@ export default function DigitalSign() {
                   {method === "text" ? (
                     <span className="text-2xl font-bold italic text-blue-900" style={{ fontFamily: selectedFont }}>{textName}</span>
                   ) : method === "saved" ? (
-                    <span className="text-2xl font-bold italic text-blue-900" style={{ fontFamily: "Dancing Script, cursive" }}>Nguyễn Văn A</span>
+                    <span className="text-2xl font-bold italic text-blue-900" style={{ fontFamily: "Dancing Script, cursive" }}>{textName}</span>
                   ) : method === "draw" && hasDrawing ? (
                     <span className="text-xs text-green-600 flex items-center gap-1"><CheckCircle className="w-3 h-3" /> Chữ ký đã vẽ</span>
                   ) : (
@@ -537,11 +641,11 @@ export default function DigitalSign() {
               <div className="bg-green-50 border border-green-200 rounded-xl p-4">
                 <div className="flex items-center gap-2 mb-2">
                   <Shield className="w-4 h-4 text-green-600" />
-                  <span className="text-sm font-semibold text-green-700">Chứng thư số</span>
-                  <span className="ml-auto text-xs bg-green-100 text-green-600 px-2 py-0.5 rounded-full">Hiệu lực</span>
+                  <span className="text-sm font-semibold text-green-700">Chứng thư số thử nghiệm</span>
+                  <span className="ml-auto text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">Mô phỏng</span>
                 </div>
                 <div className="space-y-1.5 text-xs">
-                  {[["Chủ thể", "NGUYỄN VĂN A"], ["Nhà cấp phát", "CA VNPT I"], ["Serial", "3A:F2:8B:1C"], ["Hết hạn", "31/12/2025"]].map(([k, v]) => (
+                  {[["Chủ thể", (user?.name || "NGƯỜI KÝ").toUpperCase()], ["Nhà cấp phát", "CA DEMO"], ["Serial", "3A:F2:8B:1C"], ["Hết hạn", "31/12/2027"]].map(([k, v]) => (
                     <div key={k} className="flex justify-between">
                       <span className="text-gray-500">{k}:</span>
                       <span className="font-medium text-gray-800">{v}</span>
@@ -551,10 +655,18 @@ export default function DigitalSign() {
               </div>
               <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-start gap-2 text-xs text-amber-700">
                 <AlertCircle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" />
-                Vui lòng kết nối USB Token trước khi ký. Đảm bảo phần mềm CA đã cài đặt.
+                Bản mẫu chỉ mô phỏng bước xác thực USB Token; chưa tạo chữ ký mật mã hoặc file PDF đã ký.
               </div>
-              <button className="w-full bg-green-600 text-white py-3 rounded-xl text-sm font-semibold hover:bg-green-700 flex items-center justify-center gap-2 shadow-sm">
-                <Shield className="w-4 h-4" /> Xác thực USB Token
+              <button
+                onClick={() => setTokenVerified(true)}
+                className={`w-full py-3 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 shadow-sm ${
+                  tokenVerified
+                    ? "bg-green-100 text-green-700 border border-green-200"
+                    : "bg-green-600 text-white hover:bg-green-700"
+                }`}
+              >
+                {tokenVerified ? <CheckCircle className="w-4 h-4" /> : <Shield className="w-4 h-4" />}
+                {tokenVerified ? "Đã xác thực Token (mô phỏng)" : "Xác thực USB Token (mô phỏng)"}
               </button>
             </div>
           )}
@@ -567,15 +679,43 @@ export default function DigitalSign() {
               <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" /> Chưa đặt chữ ký vào văn bản
             </div>
           )}
+          {mode === "visual" ? (
+            <button
+              onClick={() => setMode("digital")}
+              disabled={placedSigs.length === 0}
+              className="w-full bg-blue-600 text-white py-3 rounded-xl text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm flex items-center justify-center gap-2">
+              <Shield className="w-4 h-4" /> Tiếp tục xác thực chứng thư
+            </button>
+          ) : (
+            <>
+              {!tokenVerified && (
+                <div className="flex items-center gap-2 bg-amber-50 text-amber-700 text-xs px-3 py-2 rounded-xl">
+                  <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" /> Chưa xác thực USB Token
+                </div>
+              )}
+              <button
+                onClick={completeSigning}
+                disabled={!tokenVerified || placedSigs.length === 0}
+                className="w-full bg-blue-600 text-white py-3 rounded-xl text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm flex items-center justify-center gap-2">
+                <CheckCircle className="w-4 h-4" /> Hoàn tất mô phỏng ký số
+              </button>
+            </>
+          )}
+          {showRejectForm && (
+            <textarea
+              value={rejectionReason}
+              onChange={event => setRejectionReason(event.target.value)}
+              rows={2}
+              placeholder="Nhập lý do từ chối ký (bắt buộc)..."
+              className="w-full border border-red-200 rounded-xl px-3 py-2 text-xs resize-none focus:outline-none focus:ring-2 focus:ring-red-500/20"
+            />
+          )}
           <button
-            onClick={completeSigning}
-            disabled={mode === "visual" && placedSigs.length === 0}
-            className="w-full bg-blue-600 text-white py-3 rounded-xl text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm flex items-center justify-center gap-2">
-            <CheckCircle className="w-4 h-4" />
-            {mode === "visual" ? "Xác nhận ký mô phỏng" : "Ký số pháp lý"}
-          </button>
-          <button className="w-full border border-red-200 text-red-600 py-2.5 rounded-xl text-sm hover:bg-red-50 flex items-center justify-center gap-2">
-            <X className="w-4 h-4" /> Từ chối ký
+            onClick={rejectSigning}
+            disabled={showRejectForm && !rejectionReason.trim()}
+            className="w-full border border-red-200 text-red-600 py-2.5 rounded-xl text-sm hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+          >
+            <X className="w-4 h-4" /> {showRejectForm ? "Xác nhận từ chối & trả lại" : "Từ chối ký"}
           </button>
         </div>
       </div>

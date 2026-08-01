@@ -1,98 +1,112 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { NavLink, Outlet, useNavigate, useLocation } from "react-router";
 import { motion, AnimatePresence } from "motion/react";
 import {
   LayoutDashboard, FileInput, FileOutput, Bot, PenTool,
   Bell, Search, Settings, BarChart2, Users, Shield, Award, ClipboardList,
   LogOut, ChevronDown, Menu, User, AlertTriangle, Building2,
-  CheckSquare, UserCheck, KanbanSquare, FileSearch, Moon, Sun,
-  Camera, X, Send, Sparkles, MessageSquare
+  CheckSquare, UserCheck, FileSearch, Moon, Sun,
+  Camera, X, Send, Sparkles, MessageSquare, GitBranch, Library
 } from "lucide-react";
-import { useRole, UserRole, ROLE_LABELS } from "../../context/RoleContext";
+import { useRole, UserRole, ROLE_HOME, ROLE_LABELS } from "../../context/RoleContext";
 import { useDocuments } from "../../context/DocumentContext";
+import { isSameDepartment } from "../../utils/departmentIdentity";
+import { canUserSignDocument } from "../../utils/signingAuthorization";
+import { loadPermissionMatrix, RBAC_UPDATED_EVENT, type Permission } from "../../utils/rbac";
 
-type NavItem = { to: string; icon: React.ReactNode; label: string; badge?: number };
+type NavItem = { to: string; icon: React.ReactNode; label: string; badge?: number; permission?: Permission };
 type NavGroup = { label: string; items: NavItem[] };
 
 const NAV_CONFIG: Record<UserRole, NavGroup[]> = {
   admin: [
     { label: "Tổng quan", items: [{ to: "/admin/dashboard", icon: <LayoutDashboard className="w-4 h-4" />, label: "Dashboard & Báo cáo" }] },
+    { label: "Văn bản & tra cứu", items: [
+      { to: "/admin/documents", icon: <FileSearch className="w-4 h-4" />, label: "Quản lý công văn", permission: "documents.lookup" },
+      { to: "/admin/signing-tracker", icon: <GitBranch className="w-4 h-4" />, label: "Theo dõi trình ký", permission: "signing.track" },
+      { to: "/admin/published", icon: <Library className="w-4 h-4" />, label: "Văn bản đã phát hành", permission: "published.view" },
+    ]},
     { label: "Quản trị hệ thống", items: [
-      { to: "/admin/users", icon: <Users className="w-4 h-4" />, label: "Quản lý người dùng" },
-      { to: "/admin/roles", icon: <Shield className="w-4 h-4" />, label: "Phân quyền (RBAC)" },
-      { to: "/admin/departments", icon: <Building2 className="w-4 h-4" />, label: "Phòng ban" },
+      { to: "/admin/users", icon: <Users className="w-4 h-4" />, label: "Quản lý người dùng", permission: "users.manage" },
+      { to: "/admin/roles", icon: <Shield className="w-4 h-4" />, label: "Phân quyền (RBAC)", permission: "roles.manage" },
+      { to: "/admin/departments", icon: <Building2 className="w-4 h-4" />, label: "Phòng ban", permission: "departments.manage" },
     ]},
     { label: "Quản lý hệ thống", items: [
-      { to: "/admin/ocr", icon: <Bot className="w-4 h-4" />, label: "Quản lý OCR" },
-      { to: "/admin/certificates", icon: <Award className="w-4 h-4" />, label: "Chứng thư số" },
-      { to: "/admin/audit", icon: <AlertTriangle className="w-4 h-4" />, label: "Nhật ký hệ thống" },
-      { to: "/admin/settings", icon: <Settings className="w-4 h-4" />, label: "Cấu hình hệ thống" },
+      { to: "/admin/ocr", icon: <Bot className="w-4 h-4" />, label: "Quản lý OCR", permission: "system.configure" },
+      { to: "/admin/certificates", icon: <Award className="w-4 h-4" />, label: "Chứng thư số", permission: "system.configure" },
+      { to: "/admin/audit", icon: <AlertTriangle className="w-4 h-4" />, label: "Nhật ký hệ thống", permission: "audit.view" },
+      { to: "/admin/settings", icon: <Settings className="w-4 h-4" />, label: "Cấu hình hệ thống", permission: "system.configure" },
     ]},
   ],
   vtdv: [
     { label: "Tổng quan", items: [{ to: "/vtdv/dashboard", icon: <LayoutDashboard className="w-4 h-4" />, label: "Dashboard" }] },
-    { label: "Công văn đến", items: [
-      { to: "/vtdv/receive", icon: <FileInput className="w-4 h-4" />, label: "Tiếp nhận & OCR AI", badge: 3 },
-      { to: "/vtdv/incoming", icon: <ClipboardList className="w-4 h-4" />, label: "Quản lý công văn đến" },
-    ]},
-    { label: "Công văn đi", items: [
-      { to: "/vtdv/outgoing", icon: <FileOutput className="w-4 h-4" />, label: "Quản lý công văn đi" },
+    { label: "Quản lý công văn", items: [
+      { to: "/vtdv/receive", icon: <FileInput className="w-4 h-4" />, label: "Tiếp nhận & OCR AI", badge: 3, permission: "registry.level1" },
+      { to: "/vtdv/documents", icon: <ClipboardList className="w-4 h-4" />, label: "Quản lý & Sổ cấp 1", permission: "documents.lookup" },
     ]},
     { label: "Tiện ích", items: [
-      { to: "/vtdv/search", icon: <FileSearch className="w-4 h-4" />, label: "Tra cứu văn bản" },
-      { to: "/vtdv/reports", icon: <BarChart2 className="w-4 h-4" />, label: "Báo cáo" },
+      { to: "/vtdv/signing-tracker", icon: <GitBranch className="w-4 h-4" />, label: "Theo dõi trình ký", permission: "signing.track" },
+      { to: "/vtdv/published", icon: <Library className="w-4 h-4" />, label: "Văn bản đã phát hành", permission: "published.view" },
+      { to: "/vtdv/departments", icon: <Building2 className="w-4 h-4" />, label: "Danh bạ phòng ban", permission: "documents.lookup" },
+      { to: "/vtdv/reports", icon: <BarChart2 className="w-4 h-4" />, label: "Báo cáo", permission: "documents.lookup" },
     ]},
   ],
   vtpb: [
     { label: "Tổng quan", items: [{ to: "/vtpb/dashboard", icon: <LayoutDashboard className="w-4 h-4" />, label: "Dashboard" }] },
     { label: "Xử lý công văn", items: [
-      { to: "/vtpb/incoming", icon: <FileInput className="w-4 h-4" />, label: "Công văn đến phòng", badge: 5 },
-      { to: "/vtpb/kanban", icon: <KanbanSquare className="w-4 h-4" />, label: "Kanban Board" },
+      { to: "/vtpb/documents", icon: <FileInput className="w-4 h-4" />, label: "Quản lý & Sổ cấp 2", badge: 5, permission: "registry.level2" },
     ]},
-    { label: "Tiện ích", items: [
-      { to: "/vtpb/search", icon: <FileSearch className="w-4 h-4" />, label: "Tra cứu" },
+    { label: "Tra cứu", items: [
+      { to: "/vtpb/signing-tracker", icon: <GitBranch className="w-4 h-4" />, label: "Theo dõi trình ký", permission: "signing.track" },
+      { to: "/vtpb/published", icon: <Library className="w-4 h-4" />, label: "Văn bản đã phát hành", permission: "published.view" },
     ]},
   ],
   tp: [
     { label: "Tổng quan", items: [{ to: "/tp/dashboard", icon: <LayoutDashboard className="w-4 h-4" />, label: "Dashboard" }] },
     { label: "Phê duyệt", items: [
-      { to: "/tp/approve-incoming", icon: <FileInput className="w-4 h-4" />, label: "Duyệt công văn đến", badge: 4 },
-      { to: "/tp/approve-outgoing", icon: <FileOutput className="w-4 h-4" />, label: "Duyệt công văn đi", badge: 2 },
-      { to: "/tp/sign", icon: <PenTool className="w-4 h-4" />, label: "Ký số cấp phòng", badge: 2 },
+      { to: "/tp/approve-incoming", icon: <FileInput className="w-4 h-4" />, label: "Duyệt công văn đến", badge: 4, permission: "documents.assign" },
+      { to: "/tp/approve-outgoing", icon: <FileOutput className="w-4 h-4" />, label: "Duyệt công văn đi", badge: 2, permission: "department.approve" },
+      { to: "/tp/sign", icon: <PenTool className="w-4 h-4" />, label: "Ký số được ủy quyền", badge: 2, permission: "signature.delegated" },
     ]},
     { label: "Quản lý nhóm", items: [
-      { to: "/tp/team", icon: <UserCheck className="w-4 h-4" />, label: "Phân công & Tiến độ" },
+      { to: "/tp/team", icon: <UserCheck className="w-4 h-4" />, label: "Phân công & Tiến độ", permission: "documents.assign" },
     ]},
     { label: "Công cụ AI", items: [
-      { to: "/tp/ai-summary", icon: <Bot className="w-4 h-4" />, label: "AI Tóm tắt văn bản" },
+      { to: "/tp/ai-summary", icon: <Bot className="w-4 h-4" />, label: "AI Tóm tắt văn bản", permission: "department.approve" },
     ]},
     { label: "Tiện ích", items: [
-      { to: "/tp/search", icon: <FileSearch className="w-4 h-4" />, label: "Tra cứu" },
+      { to: "/tp/documents", icon: <FileSearch className="w-4 h-4" />, label: "Văn bản phòng ban", permission: "documents.lookup" },
+      { to: "/tp/signing-tracker", icon: <GitBranch className="w-4 h-4" />, label: "Theo dõi trình ký", permission: "signing.track" },
+      { to: "/tp/published", icon: <Library className="w-4 h-4" />, label: "Văn bản đã phát hành", permission: "published.view" },
     ]},
   ],
   ld: [
     { label: "Tổng quan", items: [{ to: "/ld/dashboard", icon: <LayoutDashboard className="w-4 h-4" />, label: "Dashboard & Báo cáo" }] },
     { label: "Xử lý & Phê duyệt", items: [
-      { to: "/ld/approve", icon: <CheckSquare className="w-4 h-4" />, label: "Phê duyệt công văn", badge: 6 },
-      { to: "/ld/sign", icon: <PenTool className="w-4 h-4" />, label: "Ký số & Ký mô phỏng", badge: 3 },
+      { to: "/ld/approve", icon: <CheckSquare className="w-4 h-4" />, label: "Phê duyệt công văn", badge: 6, permission: "organization.approve" },
+      { to: "/ld/sign", icon: <PenTool className="w-4 h-4" />, label: "Ký số văn bản", badge: 3, permission: "signature.authority" },
     ]},
     { label: "Công cụ AI", items: [
-      { to: "/ld/ai-summary", icon: <Bot className="w-4 h-4" />, label: "AI Tóm tắt văn bản" },
+      { to: "/ld/ai-summary", icon: <Bot className="w-4 h-4" />, label: "AI Tóm tắt văn bản", permission: "organization.approve" },
     ]},
     { label: "Tiện ích", items: [
-      { to: "/ld/search", icon: <FileSearch className="w-4 h-4" />, label: "Tra cứu" },
+      { to: "/ld/documents", icon: <FileSearch className="w-4 h-4" />, label: "Văn bản toàn đơn vị", permission: "documents.lookup" },
+      { to: "/ld/signing-tracker", icon: <GitBranch className="w-4 h-4" />, label: "Theo dõi trình ký", permission: "signing.track" },
+      { to: "/ld/published", icon: <Library className="w-4 h-4" />, label: "Văn bản đã phát hành", permission: "published.view" },
+      { to: "/ld/departments", icon: <Building2 className="w-4 h-4" />, label: "Danh bạ phòng ban", permission: "documents.lookup" },
     ]},
   ],
   cv: [
     { label: "Tổng quan", items: [{ to: "/cv/dashboard", icon: <LayoutDashboard className="w-4 h-4" />, label: "Dashboard" }] },
     { label: "Nhiệm vụ", items: [
-      { to: "/cv/tasks", icon: <ClipboardList className="w-4 h-4" />, label: "Nhiệm vụ được giao", badge: 2 },
+      { to: "/cv/tasks", icon: <ClipboardList className="w-4 h-4" />, label: "Nhiệm vụ được giao", badge: 2, permission: "documents.process" },
     ]},
     { label: "Soạn thảo văn bản", items: [
-      { to: "/cv/draft", icon: <FileOutput className="w-4 h-4" />, label: "Soạn & Trình duyệt" },
+      { to: "/cv/draft", icon: <FileOutput className="w-4 h-4" />, label: "Soạn & Trình duyệt", permission: "documents.draft" },
     ]},
     { label: "Tiện ích", items: [
-      { to: "/cv/search", icon: <FileSearch className="w-4 h-4" />, label: "Tra cứu văn bản" },
+      { to: "/cv/documents", icon: <FileSearch className="w-4 h-4" />, label: "Văn bản liên quan", permission: "documents.lookup" },
+      { to: "/cv/signing-tracker", icon: <GitBranch className="w-4 h-4" />, label: "Theo dõi trình ký", permission: "signing.track" },
+      { to: "/cv/published", icon: <Library className="w-4 h-4" />, label: "Văn bản đã phát hành", permission: "published.view" },
     ]},
   ],
 };
@@ -186,11 +200,25 @@ function AIPanel({ onClose, role }: { onClose: () => void; role: UserRole }) {
   );
 }
 
+function PermissionDenied() {
+  return (
+    <div className="flex min-h-[65vh] items-center justify-center p-6">
+      <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-8 text-center shadow-sm">
+        <Shield className="mx-auto h-10 w-10 text-gray-300" />
+        <h1 className="mt-4 text-lg font-bold text-gray-900">Chức năng chưa được cấp quyền</h1>
+        <p className="mt-2 text-sm leading-6 text-gray-500">
+          Quản trị viên cần bật quyền tương ứng trong ma trận RBAC thì chức năng mới xuất hiện trên menu và có thể truy cập.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export default function AppLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, logout } = useRole();
-  const { outbound } = useDocuments();
+  const { inbound, outbound } = useDocuments();
   const [sidebarOpen, setSidebarOpen] = useState(() =>
     typeof window === "undefined" ? true : window.innerWidth >= 768
   );
@@ -198,12 +226,22 @@ export default function AppLayout() {
   const [userOpen, setUserOpen] = useState(false);
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem("eoffice-dark-mode") === "true");
   const [aiOpen, setAiOpen] = useState(false);
-  const [avatar, setAvatar] = useState<string | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
+  const [globalSearch, setGlobalSearch] = useState("");
+  const [rbacRevision, setRbacRevision] = useState(0);
+  const permissionMatrix = useMemo(loadPermissionMatrix, [rbacRevision]);
 
   useEffect(() => {
     if (!user) navigate("/");
   }, [user, navigate]);
+
+  useEffect(() => {
+    if (!user) return;
+    const firstSegment = location.pathname.split("/").filter(Boolean)[0] as UserRole | undefined;
+    const roleSegments: UserRole[] = ["admin", "vtdv", "vtpb", "tp", "ld", "cv"];
+    if (firstSegment && roleSegments.includes(firstSegment) && firstSegment !== user.role) {
+      navigate(ROLE_HOME[user.role], { replace: true });
+    }
+  }, [location.pathname, navigate, user]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", darkMode);
@@ -214,19 +252,61 @@ export default function AppLayout() {
     if (window.innerWidth < 768) setSidebarOpen(false);
   }, [location.pathname]);
 
+  useEffect(() => {
+    const refreshRbac = () => setRbacRevision((revision) => revision + 1);
+    window.addEventListener(RBAC_UPDATED_EVENT, refreshRbac);
+    window.addEventListener("storage", refreshRbac);
+    return () => {
+      window.removeEventListener(RBAC_UPDATED_EVENT, refreshRbac);
+      window.removeEventListener("storage", refreshRbac);
+    };
+  }, []);
+
   if (!user) return null;
 
   const role = user.role;
   const rl = ROLE_LABELS[role];
-  const pendingSignCount = outbound.filter(document => document.current_status === "CHO_KY_SO").length;
-  const navGroups = NAV_CONFIG[role].map(group => ({
-    ...group,
-    items: group.items.map(item =>
-      item.to === "/ld/sign" || item.to === "/tp/sign"
-        ? { ...item, badge: pendingSignCount || undefined }
-        : item
-    ),
-  }));
+  const pendingSignCount = outbound.filter(document => canUserSignDocument(document, user)).length;
+  const dynamicBadges: Record<string, number> = {
+    "/vtdv/receive": inbound.filter(document =>
+      ["MOI_TIEP_NHAN", "CHO_NHAP_CHI_TIET", "CHO_OCR", "DA_OCR"].includes(document.current_status),
+    ).length,
+    "/vtpb/documents": inbound.filter(document =>
+      isSameDepartment(document.assignedDept, user.dept) && document.current_status === "DA_CHUYEN_XU_LY",
+    ).length,
+    "/tp/approve-incoming": inbound.filter(document =>
+      isSameDepartment(document.assignedDept, user.dept) &&
+      ["CHO_PHAN_CONG", "CHO_DUYET_KET_QUA"].includes(document.current_status),
+    ).length,
+    "/tp/approve-outgoing": outbound.filter(document =>
+      isSameDepartment(document.draftingDept, user.dept) && document.current_status === "CHO_DUYET_PHONG",
+    ).length,
+    "/ld/approve":
+      inbound.filter(document => document.current_status === "CHO_DUYET_LD").length +
+      outbound.filter(document => document.current_status === "CHO_DUYET_DON_VI").length,
+  };
+  const rolePermissions = permissionMatrix[role];
+  const configuredItems = NAV_CONFIG[role].flatMap((group) => group.items);
+  const requiredPermission = configuredItems
+    .filter((item) => location.pathname === item.to || location.pathname.startsWith(`${item.to}/`))
+    .sort((left, right) => right.to.length - left.to.length)[0]?.permission;
+  const routeAllowed = !requiredPermission || rolePermissions[requiredPermission];
+  const navGroups = NAV_CONFIG[role]
+    .map(group => ({
+      ...group,
+      items: group.items
+        .filter((item) => !item.permission || rolePermissions[item.permission])
+        .map(item => {
+          if (item.to === "/ld/sign" || item.to === "/tp/sign") {
+            return { ...item, badge: pendingSignCount || undefined };
+          }
+          if (Object.prototype.hasOwnProperty.call(dynamicBadges, item.to)) {
+            return { ...item, badge: dynamicBadges[item.to] || undefined };
+          }
+          return item;
+        }),
+    }))
+    .filter((group) => group.items.length > 0);
 
   const notifications = [
     { id: 1, text: "Công văn CV-2024/058 chờ phê duyệt", time: "5 phút trước", unread: true },
@@ -234,12 +314,11 @@ export default function AppLayout() {
     { id: 3, text: "Chứng thư số sắp hết hạn (30 ngày)", time: "2 giờ trước", unread: false },
   ];
 
-  const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const url = URL.createObjectURL(file);
-      setAvatar(url);
-    }
+  const submitGlobalSearch = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const params = new URLSearchParams({ queue: "all", focus: "search" });
+    if (globalSearch.trim()) params.set("q", globalSearch.trim());
+    navigate(`/${role}/documents?${params.toString()}`);
   };
 
   const sidebarBg = darkMode ? "bg-gray-950" : "bg-gray-900";
@@ -322,8 +401,8 @@ export default function AppLayout() {
               <button onClick={() => navigate("/profile")}
                 className="w-full flex items-center gap-2.5 px-2 py-2 rounded-xl hover:bg-gray-700/60 transition-colors group">
                 <div className="relative">
-                  {avatar ? (
-                    <img src={avatar} alt="avatar" className="w-8 h-8 rounded-full object-cover" />
+                  {user.avatar ? (
+                    <img src={user.avatar} alt={`Ảnh đại diện ${user.name}`} className="w-8 h-8 rounded-full object-cover" />
                   ) : (
                     <div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center text-white text-xs font-bold flex-shrink-0">
                       {user.name.split(" ").pop()?.charAt(0)}
@@ -349,12 +428,26 @@ export default function AppLayout() {
             <Menu className="w-5 h-5" />
           </button>
 
-          <div className={`hidden lg:flex items-center gap-2 border rounded-xl px-3 py-2 w-72 ${inputBg}`}>
+          <form
+            onSubmit={submitGlobalSearch}
+            className={`hidden lg:flex items-center gap-2 border rounded-xl pl-3 pr-1 py-1 w-80 ${inputBg}`}
+            role="search"
+          >
             <Search className="w-4 h-4 text-gray-400" />
-            <input placeholder="Tìm kiếm công văn, quy trình..."
-              className={`bg-transparent text-sm outline-none flex-1 ${darkMode ? "placeholder-gray-400 text-gray-100" : "placeholder-gray-400 text-gray-700"}`}
-              onFocus={() => navigate("/search")} readOnly />
-          </div>
+            <input
+              value={globalSearch}
+              onChange={event => setGlobalSearch(event.target.value)}
+              placeholder="Tìm số, trích yếu, người xử lý..."
+              aria-label="Tìm kiếm công văn toàn hệ thống"
+              className={`bg-transparent text-sm outline-none flex-1 min-w-0 py-1 ${darkMode ? "placeholder-gray-400 text-gray-100" : "placeholder-gray-400 text-gray-700"}`}
+            />
+            <button
+              type="submit"
+              className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${darkMode ? "bg-blue-600 text-white hover:bg-blue-500" : "bg-blue-600 text-white hover:bg-blue-700"}`}
+            >
+              Tìm
+            </button>
+          </form>
 
           <div className="flex-1" />
 
@@ -362,12 +455,11 @@ export default function AppLayout() {
 
           {/* Photo upload */}
           <div className="relative hidden sm:block">
-            <button onClick={() => fileRef.current?.click()}
+            <button onClick={() => navigate("/profile?focus=avatar")}
               className={`p-2 rounded-lg ${iconBtnCls} transition-colors`}
               title="Tải ảnh đại diện">
               <Camera className="w-4 h-4" />
             </button>
-            <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarChange} />
           </div>
 
           {/* Dark mode */}
@@ -420,8 +512,8 @@ export default function AppLayout() {
           <div className="relative">
             <button onClick={() => { setUserOpen(!userOpen); setNotifOpen(false); setAiOpen(false); }}
               className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl transition-colors ${iconBtnCls}`}>
-              {avatar ? (
-                <img src={avatar} alt="avatar" className="w-7 h-7 rounded-full object-cover" />
+              {user.avatar ? (
+                <img src={user.avatar} alt={`Ảnh đại diện ${user.name}`} className="w-7 h-7 rounded-full object-cover" />
               ) : (
                 <div className="w-7 h-7 bg-blue-500 rounded-full flex items-center justify-center text-white text-xs font-bold">
                   {user.name.split(" ").pop()?.charAt(0)}
@@ -443,7 +535,7 @@ export default function AppLayout() {
                       className="w-full text-left px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2">
                       <User className="w-4 h-4" /> Trang cá nhân
                     </button>
-                    <button onClick={() => { setUserOpen(false); fileRef.current?.click(); }}
+                    <button onClick={() => { setUserOpen(false); navigate("/profile?focus=avatar"); }}
                       className="w-full text-left px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2">
                       <Camera className="w-4 h-4" /> Đổi ảnh đại diện
                     </button>
@@ -468,7 +560,7 @@ export default function AppLayout() {
           <motion.div key={location.pathname}
             initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.3, ease: "easeOut" }}>
-            <Outlet />
+            {routeAllowed ? <Outlet /> : <PermissionDenied />}
           </motion.div>
         </main>
       </div>

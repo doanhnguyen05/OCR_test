@@ -3,11 +3,28 @@ import { motion, AnimatePresence } from "motion/react";
 import { Upload, FileText, Bot, CheckCircle, ArrowRight, X, Edit3, Eye } from "lucide-react";
 import { useNavigate } from "react-router";
 import { DocumentPaper } from "../documents/DocumentDetailPage";
+import { useDocuments } from "../../context/DocumentContext";
 
 type Step = "upload" | "ocr" | "metadata" | "confirm";
 
 const TYPES = ["Công văn", "Quyết định", "Thông báo", "Báo cáo", "Kế hoạch", "Tờ trình"];
 const PRIORITIES = ["Thường", "Quan trọng", "Khẩn", "Thượng khẩn"];
+const CONFIDENTIALITIES = ["Thường", "Mật", "Tối mật", "Tuyệt mật"];
+const DEPARTMENTS = ["Phòng CNTT", "Văn thư LT", "KH-TC", "Nhân sự", "Phòng Hành chính"];
+
+const emptyForm = () => ({
+  docNo: "",
+  type: "Công văn",
+  from: "",
+  date: "",
+  receivedDate: new Date().toLocaleDateString("vi-VN"),
+  subject: "",
+  priority: "Thường",
+  confidentiality: "Thường",
+  bookNo: "",
+  department: "",
+  note: "",
+});
 
 const MOCK_OCR_TEXT = `CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM
 Độc lập - Tự do - Hạnh phúc
@@ -37,17 +54,16 @@ dẫn triển khai phần mềm quản lý văn bản điện tử như sau:
 
 export default function ReceiveDocument() {
   const navigate = useNavigate();
+  const { addInbound, inbound } = useDocuments();
   const fileRef = useRef<HTMLInputElement>(null);
   const [step, setStep] = useState<Step>("upload");
   const [fileName, setFileName] = useState("");
-  const [form, setForm] = useState({
-    docNo: "", type: "Công văn", from: "", date: "",
-    subject: "", priority: "Thường", note: "",
-  });
+  const [form, setForm] = useState(emptyForm);
   const [ocrRunning, setOcrRunning] = useState(false);
   const [ocrProgress, setOcrProgress] = useState(0);
   const [ocrDone, setOcrDone] = useState(false);
   const [done, setDone] = useState(false);
+  const [error, setError] = useState("");
   const [previewTab, setPreviewTab] = useState<"preview" | "text">("preview");
 
   const handleFileSelect = () => {
@@ -78,7 +94,69 @@ export default function ReceiveDocument() {
       date: "10/06/2024",
       subject: "Hướng dẫn triển khai phần mềm quản lý văn bản điện tử",
       priority: "Thường",
+      confidentiality: "Thường",
+      bookNo: String(126 + inbound.filter(document => document.bookEntryNo).length),
+      department: "Phòng CNTT",
     }));
+  };
+
+  const registerInbound = () => {
+    if (!form.docNo.trim() || !form.subject.trim() || !form.bookNo.trim() || !form.department) {
+      setError("Vui lòng nhập đủ Số hiệu, Trích yếu, Số đến cấp 1 và Phòng ban xử lý.");
+      return;
+    }
+
+    const priority = form.priority.includes("Khẩn")
+      ? "khan"
+      : form.priority === "Quan trọng"
+        ? "quan_trong"
+        : "thuong";
+    const confidentiality = form.confidentiality === "Mật"
+      ? "mat"
+      : form.confidentiality === "Tối mật"
+        ? "toi_mat"
+        : form.confidentiality === "Tuyệt mật"
+          ? "tuyet_mat"
+          : "thuong";
+    const timestamp = new Date().toLocaleString("vi-VN", {
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+
+    addInbound({
+      id: `ib-${Date.now()}`,
+      refNo: form.docNo.trim(),
+      title: form.subject.trim(),
+      from: form.from.trim() || "Chưa xác định",
+      date: form.date || form.receivedDate,
+      receivedDate: form.receivedDate,
+      type: form.type,
+      priority,
+      confidentiality,
+      current_status: "DA_CHUYEN_XU_LY",
+      bookEntryNo: form.bookNo.trim(),
+      assignedDept: form.department,
+      ocrConfidence: 94,
+      ocrFields: {
+        "Số hiệu": form.docNo.trim(),
+        "Ngày ban hành": form.date,
+        "Cơ quan gửi": form.from.trim(),
+      },
+      workflow: [
+        { status: "MOI_TIEP_NHAN", actor: "Văn thư đơn vị", timestamp, note: `Tiếp nhận ${fileName}` },
+        { status: "DA_OCR", actor: "AI OCR", timestamp, note: "Đã đối soát metadata · Độ chính xác 94%" },
+        {
+          status: "DA_CHUYEN_XU_LY",
+          actor: "Văn thư đơn vị",
+          timestamp,
+          note: `Ghi sổ cấp 1: ${form.bookNo.trim()} · Chuyển ${form.department}`,
+        },
+      ],
+    });
+    setError("");
+    setDone(true);
   };
 
   const STEPS: { id: Step; label: string }[] = [
@@ -97,17 +175,18 @@ export default function ReceiveDocument() {
           <CheckCircle className="w-8 h-8 text-green-600" />
         </div>
         <h2 className="text-xl font-bold text-gray-900 mb-2">Tiếp nhận thành công!</h2>
-        <p className="text-gray-500 text-sm mb-6">Công văn đã được ghi vào sổ và sẵn sàng xử lý</p>
+          <p className="text-gray-500 text-sm mb-6">Đã ghi sổ cấp 1 và chuyển Văn thư phòng ban ghi sổ cấp 2</p>
         <div className="bg-gray-50 border border-gray-200 rounded-xl p-4 text-xs text-center mb-6">
           <p className="font-mono font-bold text-blue-600 text-base">{form.docNo}</p>
           <p className="text-gray-700 mt-1">{form.subject}</p>
+          <p className="text-gray-500 mt-2">Số đến: <span className="font-mono font-semibold">{form.bookNo}</span> · {form.department}</p>
         </div>
         <div className="flex gap-3">
-          <button onClick={() => { setStep("upload"); setFileName(""); setOcrDone(false); setDone(false); setOcrProgress(0); setForm({ docNo: "", type: "Công văn", from: "", date: "", subject: "", priority: "Thường", note: "" }); }}
+          <button onClick={() => { setStep("upload"); setFileName(""); setOcrDone(false); setDone(false); setOcrProgress(0); setError(""); setForm(emptyForm()); }}
             className="border border-gray-200 text-gray-600 px-5 py-2.5 rounded-xl text-sm font-medium hover:bg-gray-50">
             Tiếp nhận mới
           </button>
-          <button onClick={() => navigate("/vtdv/incoming")}
+          <button onClick={() => navigate("/vtdv/documents?direction=incoming&queue=actionable")}
             className="bg-blue-600 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-blue-700">
             Xem danh sách công văn đến
           </button>
@@ -304,6 +383,13 @@ export default function ReceiveDocument() {
                     </div>
                   </div>
                   <div>
+                    <label className="text-xs font-semibold text-gray-700 mb-1.5 block">Độ mật</label>
+                    <select value={form.confidentiality} onChange={e => setForm(f => ({ ...f, confidentiality: e.target.value }))}
+                      className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none">
+                      {CONFIDENTIALITIES.map(level => <option key={level}>{level}</option>)}
+                    </select>
+                  </div>
+                  <div>
                     <label className="text-xs font-semibold text-gray-700 mb-1.5 block">Ghi chú</label>
                     <input value={form.note} onChange={e => setForm(f => ({ ...f, note: e.target.value }))} placeholder="Ghi chú thêm..."
                       className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20" />
@@ -332,6 +418,7 @@ export default function ReceiveDocument() {
                   ["Loại văn bản", form.type],
                   ["Nơi gửi", form.from || "—"],
                   ["Độ khẩn", form.priority],
+                  ["Độ mật", form.confidentiality],
                   ["Trích yếu", form.subject || "—"],
                 ].map(([k, v]) => (
                   <div key={k} className="flex justify-between text-xs">
@@ -345,14 +432,42 @@ export default function ReceiveDocument() {
                   <span className="font-medium text-gray-700">Ghi chú: </span>{form.note}
                 </div>
               )}
+              <div className="border border-green-200 bg-green-50/60 rounded-xl p-4 mb-4">
+                <p className="text-xs font-bold text-green-800 mb-3">Ghi sổ cấp 1 & chuyển phòng ban</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-semibold text-gray-700 mb-1.5 block">Số đến / Số sổ cấp 1 <span className="text-red-500">*</span></label>
+                    <input value={form.bookNo} onChange={event => setForm(current => ({ ...current, bookNo: event.target.value }))}
+                      className="w-full border border-green-200 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-green-500/20" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-gray-700 mb-1.5 block">Ngày đến</label>
+                    <input value={form.receivedDate} onChange={event => setForm(current => ({ ...current, receivedDate: event.target.value }))}
+                      className="w-full border border-green-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500/20" />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="text-xs font-semibold text-gray-700 mb-1.5 block">Phòng ban xử lý <span className="text-red-500">*</span></label>
+                    <select value={form.department} onChange={event => setForm(current => ({ ...current, department: event.target.value }))}
+                      className="w-full border border-green-200 rounded-lg px-3 py-2 text-sm focus:outline-none">
+                      <option value="">— Chọn phòng ban —</option>
+                      {DEPARTMENTS.map(department => <option key={department}>{department}</option>)}
+                    </select>
+                  </div>
+                </div>
+              </div>
+              {error && (
+                <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl px-3 py-2.5 text-xs mb-4">
+                  {error}
+                </div>
+              )}
               <div className="flex gap-3">
                 <button onClick={() => setStep("metadata")}
                   className="flex-1 border border-gray-200 text-gray-600 py-2.5 rounded-xl text-sm font-medium hover:bg-gray-50">
                   Quay lại
                 </button>
-                <button onClick={() => setDone(true)}
+                <button onClick={registerInbound}
                   className="flex-1 bg-green-600 text-white py-2.5 rounded-xl text-sm font-semibold hover:bg-green-700 flex items-center justify-center gap-2">
-                  <CheckCircle className="w-4 h-4" /> Ghi sổ tiếp nhận
+                  <CheckCircle className="w-4 h-4" /> Ghi sổ cấp 1 & Chuyển phòng
                 </button>
               </div>
             </div>

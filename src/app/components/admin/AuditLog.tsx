@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { motion } from "motion/react";
-import { Search, Activity, Shield, AlertTriangle, User, Filter, Download } from "lucide-react";
+import { Search, Activity, Shield, AlertTriangle, User, Download, Eye, X } from "lucide-react";
 
 interface LogEntry {
   id: string;
@@ -43,10 +43,26 @@ const actionIcon = (action: string) => {
 export default function AuditLog() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "success" | "warning" | "error">("all");
+  const [selectedLog, setSelectedLog] = useState<LogEntry | null>(null);
 
   const filtered = LOGS
     .filter(l => statusFilter === "all" || l.status === statusFilter)
     .filter(l => !search || l.user.toLowerCase().includes(search.toLowerCase()) || l.action.toLowerCase().includes(search.toLowerCase()) || l.resource.toLowerCase().includes(search.toLowerCase()));
+
+  const exportLogs = () => {
+    const escape = (value: string) => `"${value.replaceAll('"', '""')}"`;
+    const rows = [
+      ["Thời gian", "Người dùng", "Vai trò", "Hành động", "Tài nguyên", "IP", "Kết quả", "Mô tả"],
+      ...filtered.map(log => [log.timestamp, log.user, log.role, log.action, log.resource, log.ip, statusConfig[log.status].label, log.detail]),
+    ];
+    const csv = "\uFEFF" + rows.map(row => row.map(escape).join(",")).join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "nhat-ky-he-thong.csv";
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <div className="p-6 max-w-7xl mx-auto">
@@ -85,7 +101,7 @@ export default function AuditLog() {
               </button>
             ))}
           </div>
-          <button className="flex items-center gap-2 bg-gray-700 text-white px-4 py-2 rounded-xl text-sm font-semibold hover:bg-gray-800 ml-auto">
+          <button type="button" onClick={exportLogs} className="flex items-center gap-2 bg-gray-700 text-white px-4 py-2 rounded-xl text-sm font-semibold hover:bg-gray-800 ml-auto">
             <Download className="w-4 h-4" /> Xuất log
           </button>
         </div>
@@ -99,11 +115,21 @@ export default function AuditLog() {
               <th className="text-left px-4 py-3 font-medium">IP</th>
               <th className="text-left px-4 py-3 font-medium">Mô tả</th>
               <th className="text-left px-4 py-3 font-medium">Kết quả</th>
+              <th className="px-4 py-3 font-medium text-center">Xem</th>
             </tr>
           </thead>
           <tbody>
             {filtered.map(log => (
-              <tr key={log.id} className={`border-t border-gray-50 hover:bg-gray-50/50 ${log.status === "error" ? "bg-red-50/20" : log.status === "warning" ? "bg-amber-50/20" : ""}`}>
+              <tr
+                key={log.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => setSelectedLog(log)}
+                onKeyDown={event => {
+                  if (event.key === "Enter" || event.key === " ") setSelectedLog(log);
+                }}
+                className={`border-t border-gray-50 cursor-pointer hover:bg-blue-50/50 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-400 ${log.status === "error" ? "bg-red-50/20" : log.status === "warning" ? "bg-amber-50/20" : ""}`}
+              >
                 <td className="px-5 py-3 font-mono text-xs text-gray-500">{log.timestamp}</td>
                 <td className="px-4 py-3">
                   <div className="text-xs font-medium text-gray-800">{log.user}</div>
@@ -122,11 +148,69 @@ export default function AuditLog() {
                     {statusConfig[log.status].label}
                   </span>
                 </td>
+                <td className="px-4 py-3 text-center">
+                  <button
+                    type="button"
+                    onClick={event => { event.stopPropagation(); setSelectedLog(log); }}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-500 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+                    aria-label={`Xem chi tiết sự kiện ${log.action}`}
+                    title="Xem chi tiết"
+                  >
+                    <Eye className="w-4 h-4" />
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+
+      {selectedLog && (
+        <motion.div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/45 p-4 backdrop-blur-sm"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          onMouseDown={event => event.target === event.currentTarget && setSelectedLog(null)}
+        >
+          <motion.section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="audit-detail-title"
+            className="w-full max-w-lg overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl"
+            initial={{ opacity: 0, y: 16, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+          >
+            <div className="flex items-start justify-between border-b border-gray-100 px-5 py-4">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Sự kiện #{selectedLog.id}</p>
+                <h2 id="audit-detail-title" className="mt-1 text-base font-bold text-gray-900">Chi tiết nhật ký hệ thống</h2>
+              </div>
+              <button type="button" onClick={() => setSelectedLog(null)} className="rounded-lg p-2 text-gray-400 hover:bg-gray-100" aria-label="Đóng">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 gap-3 p-5 sm:grid-cols-2">
+              {[
+                ["Thời gian", selectedLog.timestamp],
+                ["Người dùng", `${selectedLog.user} · ${selectedLog.role}`],
+                ["Hành động", selectedLog.action],
+                ["Tài nguyên", selectedLog.resource],
+                ["Địa chỉ IP", selectedLog.ip],
+                ["Kết quả", statusConfig[selectedLog.status].label],
+              ].map(([label, value]) => (
+                <div key={label} className="rounded-xl border border-gray-100 bg-gray-50 p-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">{label}</p>
+                  <p className="mt-1 break-words text-sm font-medium text-gray-800">{value}</p>
+                </div>
+              ))}
+              <div className="rounded-xl border border-gray-100 bg-gray-50 p-3 sm:col-span-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">Mô tả đầy đủ</p>
+                <p className="mt-1 text-sm leading-6 text-gray-800">{selectedLog.detail}</p>
+              </div>
+            </div>
+          </motion.section>
+        </motion.div>
+      )}
     </div>
   );
 }

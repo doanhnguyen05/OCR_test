@@ -1,8 +1,10 @@
 import { motion } from "motion/react";
 import { useNavigate } from "react-router";
-import { FileInput, CheckCircle, Clock, KanbanSquare, ArrowRight } from "lucide-react";
+import { BookOpenCheck, CheckCircle, Clock, FileInput, ArrowRight } from "lucide-react";
 import { CountUp } from "../shared/animations";
 import { useDocuments, INBOUND_STATUS_LABELS, PRIORITY_LABELS } from "../../context/DocumentContext";
+import { useRole } from "../../context/RoleContext";
+import { isSameDepartment } from "../../utils/departmentIdentity";
 
 const priorityColor: Record<string, string> = {
   khan: "bg-red-100 text-red-600",
@@ -12,39 +14,49 @@ const priorityColor: Record<string, string> = {
 
 const statusColor: Record<string, string> = {
   DA_CHUYEN_XU_LY: "bg-amber-100 text-amber-700",
+  CHO_PHAN_CONG: "bg-indigo-100 text-indigo-700",
   DANG_XU_LY: "bg-blue-100 text-blue-700",
+  CHO_DUYET_KET_QUA: "bg-cyan-100 text-cyan-700",
+  CHO_DUYET_LD: "bg-purple-100 text-purple-700",
   HOAN_TAT: "bg-green-100 text-green-700",
 };
 
 export default function VTPBDashboard() {
   const navigate = useNavigate();
   const { inbound } = useDocuments();
+  const { user } = useRole();
 
-  const newDocs = inbound.filter(d => d.current_status === "DA_CHUYEN_XU_LY").length;
-  const processing = inbound.filter(d => d.current_status === "DANG_XU_LY").length;
-  const completed = inbound.filter(d => d.current_status === "HOAN_TAT").length;
-  const total = inbound.filter(d =>
-    d.current_status === "DA_CHUYEN_XU_LY" ||
-    d.current_status === "DANG_XU_LY" ||
-    d.current_status === "HOAN_TAT"
+  const departmentDocs = inbound.filter(document => isSameDepartment(document.assignedDept, user?.dept));
+  const newDocs = departmentDocs.filter(document => document.current_status === "DA_CHUYEN_XU_LY").length;
+  const registered = departmentDocs.filter(document => Boolean(document.deptBookEntryNo)).length;
+  const processing = departmentDocs.filter(document =>
+    ["CHO_PHAN_CONG", "DANG_XU_LY", "CHO_DUYET_KET_QUA", "CHO_DUYET_LD"].includes(document.current_status)
   ).length;
+  const completed = departmentDocs.filter(document => document.current_status === "HOAN_TAT").length;
 
   const kpis = [
-    { label: "Công văn mới", numericValue: newDocs, desc: "Chờ ghi sổ cấp 2", icon: <FileInput className="w-5 h-5" />, color: "bg-blue-100 text-blue-600", to: "/vtpb/incoming" },
-    { label: "Đang xử lý", numericValue: processing, desc: "Trong tiến trình", icon: <Clock className="w-5 h-5" />, color: "bg-amber-100 text-amber-600", to: "/vtpb/kanban" },
-    { label: "Hoàn thành", numericValue: completed, desc: "Đã xử lý xong", icon: <CheckCircle className="w-5 h-5" />, color: "bg-green-100 text-green-600", to: "/vtpb/incoming" },
-    { label: "Tổng công văn", numericValue: total, desc: "Được chuyển đến PB", icon: <FileInput className="w-5 h-5" />, color: "bg-purple-100 text-purple-600", to: "/vtpb/incoming" },
+    { label: "Công văn mới", numericValue: newDocs, desc: "Chờ ghi sổ cấp 2", icon: <FileInput className="w-5 h-5" />, color: "bg-blue-100 text-blue-600", to: "/vtpb/documents?direction=incoming&queue=actionable" },
+    { label: "Đã ghi sổ cấp 2", numericValue: registered, desc: "Sổ nghiệp vụ phòng", icon: <BookOpenCheck className="w-5 h-5" />, color: "bg-teal-100 text-teal-600", to: "/vtpb/documents?direction=incoming&queue=registered" },
+    { label: "Đang xử lý", numericValue: processing, desc: "Đã chuyển Trưởng phòng", icon: <Clock className="w-5 h-5" />, color: "bg-amber-100 text-amber-600", to: "/vtpb/documents?direction=incoming&queue=all" },
+    { label: "Hoàn thành", numericValue: completed, desc: "Đã xử lý xong", icon: <CheckCircle className="w-5 h-5" />, color: "bg-green-100 text-green-600", to: "/vtpb/documents?direction=incoming&queue=completed" },
   ];
 
-  const recentDocs = inbound
-    .filter(d => d.current_status === "DA_CHUYEN_XU_LY" || d.current_status === "DANG_XU_LY" || d.current_status === "HOAN_TAT")
+  const recentDocs = departmentDocs
+    .filter(document => [
+      "DA_CHUYEN_XU_LY",
+      "CHO_PHAN_CONG",
+      "DANG_XU_LY",
+      "CHO_DUYET_KET_QUA",
+      "CHO_DUYET_LD",
+      "HOAN_TAT",
+    ].includes(document.current_status))
     .slice(0, 4);
 
   return (
     <div className="p-6 max-w-5xl mx-auto">
       <motion.div className="mb-6" initial={{ y: -15, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
         <h1 className="text-xl font-bold text-gray-900">Dashboard — Văn thư phòng ban</h1>
-        <p className="text-gray-500 text-sm mt-0.5">Ghi sổ cấp 2 · Phân công · Kanban theo dõi xử lý</p>
+        <p className="text-gray-500 text-sm mt-0.5">Ghi sổ cấp 2 · Chuyển Trưởng phòng · Theo dõi xử lý</p>
       </motion.div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
@@ -61,19 +73,18 @@ export default function VTPBDashboard() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <motion.div className="bg-gradient-to-br from-blue-600 to-indigo-700 rounded-xl p-5 text-white cursor-pointer hover:shadow-lg transition-all"
+        <motion.div className="bg-gradient-to-br from-teal-600 to-cyan-700 rounded-xl p-5 text-white cursor-pointer hover:shadow-lg transition-all"
           initial={{ x: -15, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ delay: 0.35 }}
-          onClick={() => navigate("/vtpb/kanban")}>
+          onClick={() => navigate("/vtpb/documents?direction=incoming&queue=registered")}>
           <div className="flex items-start justify-between mb-4">
-            <KanbanSquare className="w-8 h-8 text-blue-200" />
-            <ArrowRight className="w-5 h-5 text-blue-300" />
+            <BookOpenCheck className="w-8 h-8 text-teal-100" />
+            <ArrowRight className="w-5 h-5 text-teal-100" />
           </div>
-          <h3 className="font-bold text-lg">Kanban Board</h3>
-          <p className="text-blue-200 text-sm mt-1">Theo dõi tiến độ xử lý công văn theo bảng Kanban trực quan</p>
+          <h3 className="font-bold text-lg">Sổ văn bản phòng ban · Cấp 2</h3>
+          <p className="text-teal-100 text-sm mt-1">Tra cứu sổ nghiệp vụ của {user?.dept} và đối chiếu số sổ gốc cấp 1</p>
           <div className="mt-3 flex items-center gap-3 text-sm">
-            <span className="bg-white/20 px-2 py-1 rounded-lg">{newDocs} Mới</span>
-            <span className="bg-white/20 px-2 py-1 rounded-lg">{processing} Đang xử lý</span>
-            <span className="bg-white/20 px-2 py-1 rounded-lg">{completed} Hoàn thành</span>
+            <span className="bg-white/20 px-2 py-1 rounded-lg">{registered} Đã ghi sổ</span>
+            <span className="bg-white/20 px-2 py-1 rounded-lg">{newDocs} Chờ ghi</span>
           </div>
         </motion.div>
 
@@ -81,13 +92,13 @@ export default function VTPBDashboard() {
           initial={{ x: 15, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ delay: 0.4 }}>
           <div className="px-4 py-3.5 border-b border-gray-100 flex items-center justify-between">
             <h3 className="font-semibold text-gray-800 text-sm">Công văn cần xử lý</h3>
-            <button onClick={() => navigate("/vtpb/incoming")} className="text-xs text-blue-600">Xem tất cả</button>
+            <button onClick={() => navigate("/vtpb/documents?direction=incoming&queue=all")} className="text-xs text-blue-600">Xem tất cả</button>
           </div>
           <div className="divide-y divide-gray-50">
             {recentDocs.length === 0 ? (
               <div className="px-4 py-8 text-center text-gray-400 text-xs">Chưa có công văn</div>
             ) : recentDocs.map((d) => (
-              <div key={d.id} className="px-4 py-3 hover:bg-gray-50 cursor-pointer" onClick={() => navigate("/vtpb/incoming")}>
+              <div key={d.id} className="px-4 py-3 hover:bg-gray-50 cursor-pointer" onClick={() => navigate(`/vtpb/documents/incoming/${d.id}`)}>
                 <div className="flex items-start justify-between">
                   <div>
                     <div className="text-xs font-mono text-blue-600 font-semibold">{d.refNo}</div>

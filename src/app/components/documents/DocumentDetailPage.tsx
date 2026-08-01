@@ -31,19 +31,24 @@ import type {
   OutboundDoc,
   OutboundStatus,
 } from "../../context/DocumentContext";
-import { useRole } from "../../context/RoleContext";
+import { getRoleProfile, useRole } from "../../context/RoleContext";
+import { isSameDepartment } from "../../utils/departmentIdentity";
+import { canUserSignDocument } from "../../utils/signingAuthorization";
 
 const DEPARTMENTS = ["Phòng CNTT", "Văn thư LT", "KH-TC", "Nhân sự", "Phòng Hành chính"];
-const STAFF = ["Lê V. Chiến", "Nguyễn T. Cường", "Trần T. Mai", "Phạm T. Hoa"];
+const STAFF = ["Phạm Thị D", "Lê V. Chiến", "Nguyễn T. Cường", "Trần T. Mai", "Phạm T. Hoa"];
+const DELEGATED_DEPARTMENT_SIGNER = getRoleProfile("tp");
 
 const inboundStatusColor: Record<InboundStatus, string> = {
   MOI_TIEP_NHAN: "bg-blue-100 text-blue-700",
   CHO_NHAP_CHI_TIET: "bg-yellow-100 text-yellow-700",
   CHO_OCR: "bg-purple-100 text-purple-700",
   DA_OCR: "bg-indigo-100 text-indigo-700",
-  CHO_DUYET_LD: "bg-orange-100 text-orange-700",
   DA_CHUYEN_XU_LY: "bg-teal-100 text-teal-700",
+  CHO_PHAN_CONG: "bg-amber-100 text-amber-700",
   DANG_XU_LY: "bg-cyan-100 text-cyan-700",
+  CHO_DUYET_KET_QUA: "bg-blue-100 text-blue-700",
+  CHO_DUYET_LD: "bg-orange-100 text-orange-700",
   HOAN_TAT: "bg-green-100 text-green-700",
   LUU_TRU: "bg-gray-100 text-gray-600",
   TU_CHOI: "bg-red-100 text-red-700",
@@ -77,6 +82,9 @@ export function DocumentPaper({
   date,
   type,
   summary,
+  signatureLabel,
+  signer,
+  signatureHeading,
 }: {
   refNo: string;
   title: string;
@@ -84,6 +92,9 @@ export function DocumentPaper({
   date: string;
   type: string;
   summary: string;
+  signatureLabel?: string;
+  signer?: string;
+  signatureHeading?: string[];
 }) {
   return (
     <div className="document-paper mx-auto w-full max-w-[760px] min-h-[920px] bg-white border border-gray-200 shadow-sm px-8 py-10 sm:px-14 sm:py-12 text-gray-800">
@@ -141,10 +152,13 @@ export function DocumentPaper({
           <p>- Lưu: VT, hồ sơ.</p>
         </div>
         <div className="text-center">
-          <p className="font-bold">KT. THỦ TRƯỞNG ĐƠN VỊ</p>
-          <p className="font-bold">PHÓ THỦ TRƯỞNG</p>
-          <p className="mt-20 italic">(Đã ký)</p>
-          <p className="mt-2 font-bold">Nguyễn Văn A</p>
+          {(signatureHeading || ["KT. THỦ TRƯỞNG ĐƠN VỊ", "PHÓ THỦ TRƯỞNG"]).map(line => (
+            <p key={line} className="font-bold">{line}</p>
+          ))}
+          <p className={`mt-20 italic ${signatureLabel ? "" : "text-gray-400"}`}>
+            {signatureLabel ? `(${signatureLabel})` : "(Chưa ký)"}
+          </p>
+          {signatureLabel && signer && <p className="mt-2 font-bold">{signer}</p>}
         </div>
       </div>
     </div>
@@ -187,7 +201,7 @@ function Timeline({
 
 export default function DocumentDetailPage() {
   const navigate = useNavigate();
-  const { direction, id } = useParams();
+  const { direction, id, role: routeRole } = useParams();
   const { user } = useRole();
   const { inbound, outbound, updateInboundStatus, updateOutboundStatus } = useDocuments();
   const isIncoming = direction === "incoming";
@@ -201,18 +215,45 @@ export default function DocumentDetailPage() {
   const [note, setNote] = useState("");
   const [bookNo, setBookNo] = useState(incomingDoc?.bookEntryNo || "");
   const [deptBookNo, setDeptBookNo] = useState(incomingDoc?.deptBookEntryNo || "");
+  const [outgoingBookNo, setOutgoingBookNo] = useState(outgoingDoc?.bookEntryNo || "");
   const [department, setDepartment] = useState(incomingDoc?.assignedDept || "");
   const [staff, setStaff] = useState(incomingDoc?.assignedStaff || "");
   const [message, setMessage] = useState("");
+  const [signedOriginalChecked, setSignedOriginalChecked] = useState(false);
+  const [electronicSealReady, setElectronicSealReady] = useState(false);
 
   const summary = useMemo(() => {
     if (incomingDoc) {
       return `Văn bản ${incomingDoc.priority === "khan" ? "khẩn " : ""}về ${incomingDoc.title.toLowerCase()}, do ${incomingDoc.from} gửi. Đề nghị đơn vị được phân công nghiên cứu nội dung, triển khai đúng thời hạn và báo cáo kết quả trên hệ thống.`;
     }
-    return outgoingDoc?.summary || "";
+    return outgoingDoc?.content || outgoingDoc?.summary || "";
   }, [incomingDoc, outgoingDoc]);
 
-  if (!document || !user || (direction !== "incoming" && direction !== "outgoing")) {
+  const canViewDocument = Boolean(
+    document &&
+    user &&
+    (
+      user.role === "admin" ||
+      user.role === "vtdv" ||
+      user.role === "ld" ||
+      (
+        isIncoming &&
+        (
+          ((user.role === "vtpb" || user.role === "tp") && isSameDepartment(incomingDoc?.assignedDept, user.dept)) ||
+          (user.role === "cv" && incomingDoc?.assignedStaff === user.name)
+        )
+      ) ||
+      (
+        !isIncoming &&
+        (
+          ((user.role === "vtpb" || user.role === "tp") && isSameDepartment(outgoingDoc?.draftingDept, user.dept)) ||
+          (user.role === "cv" && outgoingDoc?.author === user.name)
+        )
+      )
+    )
+  );
+
+  if (!document || !user || routeRole !== user.role || !canViewDocument || (direction !== "incoming" && direction !== "outgoing")) {
     return (
       <div className="min-h-full flex items-center justify-center p-8">
         <div className="bg-white border border-gray-200 rounded-2xl p-8 text-center max-w-md">
@@ -274,6 +315,56 @@ export default function DocumentDetailPage() {
     completeAction("Đã cập nhật công văn và lưu vào lịch sử xử lý.");
   };
 
+  const assignElectronicSigner = (signerRole: "ld" | "tp") => {
+    const doc = outgoingDoc!;
+    const delegated = signerRole === "tp";
+    const targetSigner = delegated ? DELEGATED_DEPARTMENT_SIGNER : user;
+
+    if (delegated && !isSameDepartment(targetSigner.dept, doc.draftingDept)) {
+      completeAction("Vui lòng chỉ ủy quyền cho Trưởng phòng phụ trách đúng phòng soạn thảo.");
+      return;
+    }
+
+    const createdAt = new Date().toLocaleString("vi-VN");
+    const actionNote = delegated
+      ? note || `Phê duyệt và ủy quyền ${targetSigner.name} ký số trong phạm vi văn bản ${doc.refNo}`
+      : note || "Phê duyệt và chuyển Lãnh đạo đơn vị trực tiếp ký số";
+
+    updateOutgoing(
+      "CHO_KY_SO",
+      user.name,
+      actionNote,
+      {
+        ldNote: note || undefined,
+        signMethod: "electronic",
+        assignedSignerRole: signerRole,
+        assignedSignerId: targetSigner.id,
+        signer: targetSigner.name,
+        signingAuthority: delegated ? "delegated" : "direct",
+        signingDelegation: delegated
+          ? {
+              authorizationRef: `UQ-${doc.id.toUpperCase()}-${Date.now().toString().slice(-6)}`,
+              delegatedById: user.id,
+              delegatedByName: user.name,
+              delegatedToId: targetSigner.id,
+              delegatedToName: targetSigner.name,
+              delegatedToPosition: targetSigner.position,
+              documentId: doc.id,
+              draftingDept: doc.draftingDept || targetSigner.dept,
+              scope: "single_document",
+              createdAt,
+              status: "active",
+            }
+          : undefined,
+        signatureStatus: "pending",
+      },
+    );
+
+    if (!delegated) {
+      navigate("/ld/sign", { state: { docId: doc.id, refNo: doc.refNo, title: doc.title } });
+    }
+  };
+
   const renderIncomingActions = () => {
     const doc = incomingDoc!;
 
@@ -327,112 +418,134 @@ export default function DocumentDetailPage() {
                 return;
               }
               updateIncoming(
-                "CHO_DUYET_LD",
+                "DA_CHUYEN_XU_LY",
                 "Văn thư đơn vị",
-                note || `Ghi sổ ${bookNo} · Chuyển ${department}`,
-                { bookEntryNo: bookNo, assignedDept: department, ldNote: note || undefined },
+                note || `Ghi sổ cấp 1: ${bookNo} · Chuyển ${department}`,
+                { bookEntryNo: bookNo, assignedDept: department },
               );
             }}
             className="action-primary bg-green-600 hover:bg-green-700"
           >
-            <Save className="w-4 h-4" /> Ghi sổ & Chuyển lãnh đạo
+            <Save className="w-4 h-4" /> Ghi sổ cấp 1 & Chuyển phòng ban
           </button>
         );
       }
     }
 
-    if (user.role === "vtpb" && (doc.current_status === "DA_CHUYEN_XU_LY" || doc.current_status === "DANG_XU_LY")) {
+    if (user.role === "vtpb" && doc.current_status === "DA_CHUYEN_XU_LY") {
       return (
-        <>
-          <button
-            onClick={() => {
-              if (!deptBookNo) {
-                completeAction("Vui lòng nhập số sổ phòng ban trước khi tiếp nhận.");
-                return;
-              }
-              updateIncoming(
-                "DANG_XU_LY",
-                "Văn thư phòng ban",
-                note || `Ghi sổ cấp 2: ${deptBookNo}${staff ? ` · Phân công ${staff}` : ""}`,
-                { deptBookEntryNo: deptBookNo, assignedStaff: staff || undefined },
-              );
-            }}
-            className="action-primary bg-indigo-600 hover:bg-indigo-700"
-          >
-            <Save className="w-4 h-4" /> Tiếp nhận & Ghi sổ cấp 2
-          </button>
-          <button
-            onClick={() =>
-              updateIncoming(
-                "DANG_XU_LY",
-                "Văn thư phòng ban",
-                note || "Chuyển Trưởng phòng xem xét",
-                { deptBookEntryNo: deptBookNo || undefined },
-              )
+        <button
+          onClick={() => {
+            if (!deptBookNo) {
+              completeAction("Vui lòng nhập số sổ phòng ban trước khi chuyển Trưởng phòng.");
+              return;
             }
-            className="action-secondary"
-          >
-            <Send className="w-4 h-4" /> Chuyển Trưởng phòng
-          </button>
-        </>
+            updateIncoming(
+              "CHO_PHAN_CONG",
+              "Văn thư phòng ban",
+              note || `Ghi sổ cấp 2: ${deptBookNo} · Chuyển Trưởng phòng`,
+              { deptBookEntryNo: deptBookNo },
+            );
+          }}
+          className="action-primary bg-indigo-600 hover:bg-indigo-700"
+        >
+          <Save className="w-4 h-4" /> Ghi sổ cấp 2 & Chuyển Trưởng phòng
+        </button>
       );
     }
 
     if (user.role === "tp") {
-      if (doc.current_status === "DA_CHUYEN_XU_LY") {
+      if (doc.current_status === "CHO_PHAN_CONG") {
         return (
           <button
-            onClick={() =>
+            onClick={() => {
+              if (!staff) {
+                completeAction("Vui lòng chọn chuyên viên xử lý.");
+                return;
+              }
               updateIncoming(
                 "DANG_XU_LY",
                 "Trưởng phòng",
-                note || (staff ? `Phân công: ${staff}` : "Đã tiếp nhận"),
-                { assignedStaff: staff || undefined },
-              )
-            }
+                note || `Phân công ${staff} xử lý`,
+                { assignedStaff: staff },
+              );
+            }}
             className="action-primary"
           >
-            <UserPlus className="w-4 h-4" /> Tiếp nhận & Phân công
+            <UserPlus className="w-4 h-4" /> Phân công Chuyên viên
           </button>
         );
       }
-      if (doc.current_status === "DANG_XU_LY") {
+      if (doc.current_status === "CHO_DUYET_KET_QUA") {
         return (
-          <button
-            onClick={() => updateIncoming("HOAN_TAT", "Trưởng phòng", note || "Đánh dấu hoàn tất xử lý")}
-            className="action-primary bg-green-600 hover:bg-green-700"
-          >
-            <CheckCircle2 className="w-4 h-4" /> Đánh dấu hoàn tất
-          </button>
+          <>
+            <button
+              onClick={() => updateIncoming("HOAN_TAT", "Trưởng phòng", note || "Duyệt kết quả và hoàn tất xử lý")}
+              className="action-primary bg-green-600 hover:bg-green-700"
+            >
+              <CheckCircle2 className="w-4 h-4" /> Duyệt & Hoàn tất
+            </button>
+            <button
+              onClick={() => updateIncoming("CHO_DUYET_LD", "Trưởng phòng", note || "Duyệt kết quả, trình Lãnh đạo đơn vị")}
+              className="action-secondary"
+            >
+              <Send className="w-4 h-4" /> Trình Lãnh đạo (nếu cần)
+            </button>
+          </>
         );
       }
+    }
+
+    if (user.role === "cv" && doc.assignedStaff === user.name && doc.current_status === "DANG_XU_LY") {
+      return (
+        <button
+          onClick={() => {
+            if (!note.trim()) {
+              completeAction("Vui lòng nhập kết quả xử lý trước khi gửi Trưởng phòng.");
+              return;
+            }
+            updateIncoming(
+              "CHO_DUYET_KET_QUA",
+              user.name,
+              "Chuyên viên đã gửi kết quả xử lý",
+              { specialistResult: note.trim() },
+            );
+          }}
+          className="action-primary bg-orange-600 hover:bg-orange-700"
+        >
+          <Send className="w-4 h-4" /> Gửi kết quả Trưởng phòng
+        </button>
+      );
     }
 
     if (user.role === "ld" && doc.current_status === "CHO_DUYET_LD") {
       return (
         <>
           <button
-            onClick={() => {
-              if (!department) {
-                completeAction("Vui lòng chọn phòng ban chủ trì.");
-                return;
-              }
+            onClick={() =>
               updateIncoming(
-                "DA_CHUYEN_XU_LY",
+                "HOAN_TAT",
                 "Lãnh đạo đơn vị",
-                note || `Phê duyệt và giao ${department} xử lý`,
-                { assignedDept: department, ldNote: note || undefined },
-              );
-            }}
+                note || "Phê duyệt kết quả xử lý",
+                { ldNote: note || undefined },
+              )
+            }
             className="action-primary bg-green-600 hover:bg-green-700"
           >
-            <CheckCircle2 className="w-4 h-4" /> Phê duyệt & Chuyển phòng
+            <CheckCircle2 className="w-4 h-4" /> Phê duyệt kết quả
           </button>
           <button
-            onClick={() => updateIncoming("TU_CHOI", "Lãnh đạo đơn vị", note || "Từ chối, yêu cầu kiểm tra lại")}
+            onClick={() =>
+              updateIncoming(
+                "DANG_XU_LY",
+                "Lãnh đạo đơn vị",
+                note || "Trả lại Chuyên viên chỉnh sửa kết quả",
+                { ldNote: note || undefined },
+              )
+            }
             className="action-secondary border-red-200 text-red-600 hover:bg-red-50"
           >
-            <RotateCcw className="w-4 h-4" /> Từ chối
+            <RotateCcw className="w-4 h-4" /> Trả lại chỉnh sửa
           </button>
         </>
       );
@@ -444,14 +557,61 @@ export default function DocumentDetailPage() {
   const renderOutgoingActions = () => {
     const doc = outgoingDoc!;
 
+    if (
+      (user.role === "ld" || user.role === "tp") &&
+      canUserSignDocument(doc, user)
+    ) {
+      return (
+        <button
+          onClick={() => navigate(`/${user.role}/sign`, { state: { docId: doc.id, refNo: doc.refNo, title: doc.title } })}
+          className="action-primary"
+        >
+          <PenTool className="w-4 h-4" /> Mở quy trình ký số
+        </button>
+      );
+    }
+
     if (user.role === "vtdv") {
       if (doc.current_status === "DA_KY_SO" || doc.current_status === "CHO_PHAT_HANH_GIAY") {
         return (
           <button
-            onClick={() => updateOutgoing("DA_PHAT_HANH", "Văn thư đơn vị", note || "Đã phát hành chính thức")}
+            onClick={() => {
+              if (!outgoingBookNo.trim()) {
+                completeAction("Vui lòng cấp số văn bản trước khi ghi sổ và phát hành.");
+                return;
+              }
+              if (!signedOriginalChecked) {
+                completeAction(
+                  doc.current_status === "DA_KY_SO"
+                    ? "Vui lòng kiểm tra chữ ký số của người ký trước khi phát hành."
+                    : "Vui lòng xác nhận đã nhận bản ký tay, đóng dấu và scan lưu chiểu.",
+                );
+                return;
+              }
+              if (doc.current_status === "DA_KY_SO" && !electronicSealReady) {
+                completeAction("Vui lòng xác nhận bước đóng dấu điện tử trước khi phát hành.");
+                return;
+              }
+              updateOutgoing(
+                "DA_PHAT_HANH",
+                "Văn thư đơn vị",
+                note || (
+                  doc.current_status === "DA_KY_SO"
+                    ? `Cấp số ${outgoingBookNo} · Đóng dấu điện tử · Ghi sổ cấp 1 · Phát hành`
+                    : `Cấp số ${outgoingBookNo} · Kiểm tra bản ký tay/đóng dấu · Ghi sổ cấp 1 · Phát hành`
+                ),
+                {
+                  bookEntryNo: outgoingBookNo.trim(),
+                  issueDate: new Date().toLocaleDateString("vi-VN"),
+                  digitalSignatureVerified: doc.current_status === "DA_KY_SO" ? true : undefined,
+                  electronicSealApplied: doc.current_status === "DA_KY_SO" ? true : undefined,
+                  paperOriginalVerified: doc.current_status === "CHO_PHAT_HANH_GIAY" ? true : undefined,
+                },
+              );
+            }}
             className="action-primary bg-teal-600 hover:bg-teal-700"
           >
-            <FileCheck2 className="w-4 h-4" /> Phát hành văn bản
+            <FileCheck2 className="w-4 h-4" /> Cấp số, ghi sổ & Phát hành
           </button>
         );
       }
@@ -461,7 +621,7 @@ export default function DocumentDetailPage() {
             onClick={() => updateOutgoing("DA_GUI", "Văn thư đơn vị", note || `Đã gửi đến ${doc.recipient}`)}
             className="action-primary"
           >
-            <Send className="w-4 h-4" /> Ghi sổ & Gửi đi
+            <Send className="w-4 h-4" /> Gửi văn bản
           </button>
         );
       }
@@ -507,19 +667,20 @@ export default function DocumentDetailPage() {
       return (
         <>
           <button
-            onClick={() => {
-              updateOutgoing(
-                "CHO_KY_SO",
-                "Lãnh đạo đơn vị",
-                note || "Phê duyệt và chuyển ký số điện tử",
-                { ldNote: note || undefined, signMethod: "electronic" },
-              );
-              navigate("/ld/sign", { state: { docId: doc.id, refNo: doc.refNo, title: doc.title } });
-            }}
+            onClick={() => assignElectronicSigner("ld")}
             className="action-primary"
           >
-            <PenTool className="w-4 h-4" /> Duyệt & Chuyển ký số
+            <PenTool className="w-4 h-4" /> Duyệt & Tự ký số
           </button>
+          <button
+            onClick={() => assignElectronicSigner("tp")}
+            className="action-secondary border-indigo-200 text-indigo-700 hover:bg-indigo-50"
+          >
+            <UserPlus className="w-4 h-4" /> Ủy quyền {DELEGATED_DEPARTMENT_SIGNER.name} ký số
+          </button>
+          <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-700">
+            Ủy quyền chỉ áp dụng cho văn bản này, đúng Trưởng phòng của đơn vị soạn thảo và được lưu trong lịch sử xử lý.
+          </p>
           <button
             onClick={() =>
               updateOutgoing(
@@ -548,12 +709,12 @@ export default function DocumentDetailPage() {
 
   const showDepartmentField =
     isIncoming &&
-    ((user.role === "vtdv" && ["DA_OCR", "CHO_NHAP_CHI_TIET"].includes(incomingDoc!.current_status)) ||
-      (user.role === "ld" && incomingDoc!.current_status === "CHO_DUYET_LD"));
+    user.role === "vtdv" &&
+    ["DA_OCR", "CHO_NHAP_CHI_TIET"].includes(incomingDoc!.current_status);
   const showStaffField =
     isIncoming &&
-    ((user.role === "vtpb" && ["DA_CHUYEN_XU_LY", "DANG_XU_LY"].includes(incomingDoc!.current_status)) ||
-      (user.role === "tp" && incomingDoc!.current_status === "DA_CHUYEN_XU_LY"));
+    user.role === "tp" &&
+    incomingDoc!.current_status === "CHO_PHAN_CONG";
 
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="min-h-full">
@@ -602,7 +763,29 @@ export default function DocumentDetailPage() {
 
               <div className="bg-gray-100 p-3 sm:p-6 min-h-[720px] overflow-x-auto">
                 {tab === "document" && (
-                  <DocumentPaper refNo={refNo} title={title} issuer={issuer} date={date} type={type} summary={summary} />
+                  <DocumentPaper
+                    refNo={refNo}
+                    title={title}
+                    issuer={issuer}
+                    date={date}
+                    type={type}
+                    summary={summary}
+                    signatureLabel={
+                      incomingDoc
+                        ? "Bản gốc đính kèm"
+                        : outgoingDoc && ["DA_KY_SO", "DA_PHAT_HANH", "DA_GUI", "LUU_TRU"].includes(outgoingDoc.current_status)
+                        ? outgoingDoc.signMethod === "paper" ? "Đã ký và đóng dấu" : "Đã ký số"
+                        : undefined
+                    }
+                    signer={outgoingDoc?.signer}
+                    signatureHeading={
+                      outgoingDoc
+                        ? outgoingDoc.signingAuthority === "delegated" || outgoingDoc.assignedSignerRole === "tp"
+                          ? ["TUQ. GIÁM ĐỐC", DELEGATED_DEPARTMENT_SIGNER.position.toUpperCase()]
+                          : ["GIÁM ĐỐC"]
+                        : undefined
+                    }
+                  />
                 )}
                 {tab === "history" && (
                   <div className="bg-white border border-gray-200 rounded-2xl p-6 max-w-2xl mx-auto">
@@ -663,14 +846,36 @@ export default function DocumentDetailPage() {
                 {incomingDoc && (
                   <>
                     <div className="flex justify-between gap-3"><span className="text-gray-400">Độ khẩn</span><span className="font-medium text-gray-800">{PRIORITY_LABELS[incomingDoc.priority]}</span></div>
-                    <div className="flex justify-between gap-3"><span className="text-gray-400">Sổ đơn vị</span><span className="font-mono text-gray-800">{incomingDoc.bookEntryNo || "—"}</span></div>
+                    <div className="flex justify-between gap-3"><span className="text-gray-400">Sổ cấp 1</span><span className="font-mono text-gray-800">{incomingDoc.bookEntryNo || "—"}</span></div>
+                    <div className="flex justify-between gap-3"><span className="text-gray-400">Sổ cấp 2</span><span className="font-mono text-gray-800">{incomingDoc.deptBookEntryNo || "—"}</span></div>
                     <div className="flex justify-between gap-3"><span className="text-gray-400">Phòng xử lý</span><span className="font-medium text-gray-800 text-right">{incomingDoc.assignedDept || "—"}</span></div>
+                    <div className="flex justify-between gap-3"><span className="text-gray-400">Chuyên viên</span><span className="font-medium text-gray-800 text-right">{incomingDoc.assignedStaff || "—"}</span></div>
+                    {incomingDoc.specialistResult && (
+                      <div className="pt-3 border-t border-gray-100">
+                        <span className="text-gray-400">Kết quả Chuyên viên</span>
+                        <p className="mt-1 text-gray-700 leading-relaxed">{incomingDoc.specialistResult}</p>
+                      </div>
+                    )}
                   </>
                 )}
                 {outgoingDoc && (
                   <>
                     <div className="flex justify-between gap-3"><span className="text-gray-400">Nơi nhận</span><span className="font-medium text-gray-800 text-right">{outgoingDoc.recipient}</span></div>
+                    <div className="flex justify-between gap-3"><span className="text-gray-400">Số sổ đi cấp 1</span><span className="font-mono text-gray-800">{outgoingDoc.bookEntryNo || "—"}</span></div>
                     <div className="flex justify-between gap-3"><span className="text-gray-400">Hình thức</span><span className="font-medium text-gray-800">{outgoingDoc.signMethod === "paper" ? "Bản giấy" : outgoingDoc.signMethod === "electronic" ? "Ký số" : "Chưa chọn"}</span></div>
+                    {outgoingDoc.assignedSignerId && (
+                      <div className="flex justify-between gap-3"><span className="text-gray-400">Người ký dự kiến</span><span className="font-medium text-gray-800 text-right">{outgoingDoc.signer || "—"}</span></div>
+                    )}
+                    {outgoingDoc.signingAuthority && (
+                      <div className="flex justify-between gap-3"><span className="text-gray-400">Thẩm quyền ký</span><span className="font-medium text-gray-800 text-right">{outgoingDoc.signingAuthority === "delegated" ? "Ủy quyền theo văn bản" : "Trực tiếp"}</span></div>
+                    )}
+                    {outgoingDoc.signingDelegation && (
+                      <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-700">
+                        <p className="font-semibold">Ủy quyền: {outgoingDoc.signingDelegation.authorizationRef}</p>
+                        <p className="mt-1 leading-relaxed">Người ủy quyền: {outgoingDoc.signingDelegation.delegatedByName}</p>
+                        <p className="leading-relaxed">Phạm vi: duy nhất văn bản {outgoingDoc.refNo}</p>
+                      </div>
+                    )}
                   </>
                 )}
               </div>
@@ -682,8 +887,37 @@ export default function DocumentDetailPage() {
                 {isIncoming && user.role === "vtdv" && ["DA_OCR", "CHO_NHAP_CHI_TIET"].includes(incomingDoc!.current_status) && (
                   <input value={bookNo} onChange={(event) => setBookNo(event.target.value)} placeholder="Số sổ văn thư (cấp 1)" className="detail-input font-mono" />
                 )}
-                {isIncoming && user.role === "vtpb" && ["DA_CHUYEN_XU_LY", "DANG_XU_LY"].includes(incomingDoc!.current_status) && (
+                {isIncoming && user.role === "vtpb" && incomingDoc!.current_status === "DA_CHUYEN_XU_LY" && (
                   <input value={deptBookNo} onChange={(event) => setDeptBookNo(event.target.value)} placeholder="Số sổ phòng ban (cấp 2)" className="detail-input font-mono" />
+                )}
+                {!isIncoming && user.role === "vtdv" && ["DA_KY_SO", "CHO_PHAT_HANH_GIAY"].includes(outgoingDoc!.current_status) && (
+                  <>
+                    <input value={outgoingBookNo} onChange={(event) => setOutgoingBookNo(event.target.value)} placeholder="Số văn bản / Số sổ đi (cấp 1)" className="detail-input font-mono" />
+                    <label className="flex items-start gap-2 rounded-xl border border-gray-200 bg-gray-50 p-3 text-xs text-gray-700">
+                      <input
+                        type="checkbox"
+                        checked={signedOriginalChecked}
+                        onChange={(event) => setSignedOriginalChecked(event.target.checked)}
+                        className="mt-0.5"
+                      />
+                      <span>
+                        {outgoingDoc!.current_status === "DA_KY_SO"
+                          ? "Đã kiểm tra đúng người ký, chứng thư và trạng thái chữ ký số."
+                          : "Đã nhận bản ký tay, đóng dấu và scan bản cuối để lưu chiểu."}
+                      </span>
+                    </label>
+                    {outgoingDoc!.current_status === "DA_KY_SO" && (
+                      <label className="flex items-start gap-2 rounded-xl border border-gray-200 bg-gray-50 p-3 text-xs text-gray-700">
+                        <input
+                          type="checkbox"
+                          checked={electronicSealReady}
+                          onChange={(event) => setElectronicSealReady(event.target.checked)}
+                          className="mt-0.5"
+                        />
+                        <span>Đã sẵn sàng đóng dấu điện tử của cơ quan trên bản phát hành cuối.</span>
+                      </label>
+                    )}
+                  </>
                 )}
                 {showDepartmentField && (
                   <select value={department} onChange={(event) => setDepartment(event.target.value)} className="detail-input">
@@ -701,7 +935,7 @@ export default function DocumentDetailPage() {
                   value={note}
                   onChange={(event) => setNote(event.target.value)}
                   rows={3}
-                  placeholder="Ý kiến, ghi chú xử lý..."
+                  placeholder={user.role === "cv" ? "Nhập kết quả xử lý để gửi Trưởng phòng..." : "Ý kiến, ghi chú xử lý..."}
                   className="detail-input resize-none"
                 />
               </div>

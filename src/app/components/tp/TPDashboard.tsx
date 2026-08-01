@@ -2,7 +2,9 @@ import { motion } from "motion/react";
 import { useNavigate } from "react-router";
 import { CheckCircle, Clock, AlertTriangle, ArrowRight, FileCheck } from "lucide-react";
 import { CountUp, PulseDot } from "../shared/animations";
-import { useDocuments, PRIORITY_LABELS } from "../../context/DocumentContext";
+import { INBOUND_STATUS_LABELS, useDocuments, PRIORITY_LABELS } from "../../context/DocumentContext";
+import { useRole } from "../../context/RoleContext";
+import { isSameDepartment } from "../../utils/departmentIdentity";
 
 const priorityColor: Record<string, string> = {
   khan: "bg-red-100 text-red-600",
@@ -13,19 +15,25 @@ const priorityColor: Record<string, string> = {
 export default function TPDashboard() {
   const navigate = useNavigate();
   const { inbound, outbound } = useDocuments();
+  const { user } = useRole();
 
-  const waitApproveIn = inbound.filter(d => d.current_status === "DA_CHUYEN_XU_LY").length;
-  const waitApproveOut = outbound.filter(d => d.current_status === "CHO_DUYET_PHONG").length;
-  const processing = inbound.filter(d => d.current_status === "DANG_XU_LY").length;
+  const departmentInbound = inbound.filter(document => isSameDepartment(document.assignedDept, user?.dept));
+  const waitAssign = departmentInbound.filter(document => document.current_status === "CHO_PHAN_CONG").length;
+  const waitResultReview = departmentInbound.filter(document => document.current_status === "CHO_DUYET_KET_QUA").length;
+  const waitApproveIn = waitAssign + waitResultReview;
+  const waitApproveOut = outbound.filter(document => isSameDepartment(document.draftingDept, user?.dept) && document.current_status === "CHO_DUYET_PHONG").length;
+  const processing = departmentInbound.filter(document => document.current_status === "DANG_XU_LY").length;
 
   const kpis = [
-    { label: "CV đến chờ duyệt", numericValue: waitApproveIn, urgent: waitApproveIn > 0, icon: <FileCheck className="w-5 h-5" />, to: "/tp/approve-incoming" },
+    { label: "Chờ phân công / duyệt KQ", numericValue: waitApproveIn, urgent: waitApproveIn > 0, icon: <FileCheck className="w-5 h-5" />, to: "/tp/approve-incoming" },
     { label: "CV đi chờ duyệt", numericValue: waitApproveOut, urgent: waitApproveOut > 0, icon: <CheckCircle className="w-5 h-5" />, to: "/tp/approve-outgoing" },
     { label: "Đang xử lý", numericValue: processing, urgent: false, icon: <Clock className="w-5 h-5" />, to: "/tp/team" },
     { label: "Quá hạn", numericValue: 0, urgent: false, icon: <AlertTriangle className="w-5 h-5" />, to: "/tp/team" },
   ];
 
-  const pendingDocs = inbound.filter(d => d.current_status === "DA_CHUYEN_XU_LY").slice(0, 5);
+  const pendingDocs = departmentInbound
+    .filter(document => ["CHO_PHAN_CONG", "CHO_DUYET_KET_QUA"].includes(document.current_status))
+    .slice(0, 5);
 
   return (
     <div className="p-6 max-w-7xl mx-auto">
@@ -51,10 +59,10 @@ export default function TPDashboard() {
       <motion.div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-5"
         initial={{ x: 0, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ delay: 0.35 }}>
         {[
-          { label: "Duyệt công văn đến", desc: `${waitApproveIn} văn bản đang chờ`, to: "/tp/approve-incoming", color: "bg-blue-600", urgent: waitApproveIn > 0 },
+          { label: "Phân công & duyệt kết quả", desc: `${waitAssign} chờ phân công · ${waitResultReview} chờ duyệt`, to: "/tp/approve-incoming", color: "bg-blue-600", urgent: waitApproveIn > 0 },
           { label: "Duyệt công văn đi", desc: `${waitApproveOut} văn bản cần phê duyệt`, to: "/tp/approve-outgoing", color: "bg-indigo-600", urgent: waitApproveOut > 0 },
           { label: "Phân công & Tiến độ", desc: "Xem & phân công chuyên viên", to: "/tp/team", color: "bg-teal-600", urgent: false },
-          { label: "Tra cứu văn bản", desc: "Tìm kiếm và xem chi tiết", to: "/tp/search", color: "bg-gray-600", urgent: false },
+          { label: "Văn bản phòng ban", desc: "Quản lý, lọc và xem chi tiết", to: "/tp/documents?queue=all", color: "bg-gray-600", urgent: false },
         ].map((a, i) => (
           <button key={i} onClick={() => navigate(a.to)}
             className={`w-full ${a.color} text-white rounded-xl px-4 py-3.5 text-left hover:opacity-90 transition-opacity shadow-sm flex items-center gap-3 ${a.urgent ? "ring-2 ring-red-300 ring-offset-2" : ""}`}>
@@ -75,7 +83,7 @@ export default function TPDashboard() {
         <div className="px-5 py-3.5 border-b border-gray-100 flex items-center justify-between">
           <div className="flex items-center gap-2">
             {pendingDocs.length > 0 && <PulseDot />}
-            <h3 className="font-semibold text-gray-800 text-sm">Công văn đến chờ duyệt ({pendingDocs.length})</h3>
+            <h3 className="font-semibold text-gray-800 text-sm">Công văn đến cần Trưởng phòng xử lý ({pendingDocs.length})</h3>
           </div>
           <button onClick={() => navigate("/tp/approve-incoming")} className="text-xs text-blue-600 hover:underline flex items-center gap-1">
             Xem tất cả <ArrowRight className="w-3 h-3" />
@@ -88,12 +96,13 @@ export default function TPDashboard() {
               <th className="text-left px-4 py-2.5 font-medium">Tiêu đề</th>
               <th className="text-left px-4 py-2.5 font-medium">Nơi gửi</th>
               <th className="text-left px-4 py-2.5 font-medium">Ưu tiên</th>
+              <th className="text-left px-4 py-2.5 font-medium">Trạng thái</th>
               <th className="text-left px-4 py-2.5 font-medium">Thao tác</th>
             </tr>
           </thead>
           <tbody>
             {pendingDocs.length === 0 ? (
-              <tr><td colSpan={5} className="px-5 py-8 text-center text-gray-400 text-xs">Không có văn bản chờ duyệt</td></tr>
+              <tr><td colSpan={6} className="px-5 py-8 text-center text-gray-400 text-xs">Không có văn bản chờ phân công hoặc duyệt kết quả</td></tr>
             ) : pendingDocs.map((d, index) => (
               <motion.tr key={d.id} className="border-t border-gray-50 hover:bg-gray-50"
                 initial={{ opacity: 0, x: -8 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true }} transition={{ delay: index * 0.04, duration: 0.3 }}>
@@ -103,9 +112,12 @@ export default function TPDashboard() {
                 <td className="px-4 py-3">
                   <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${priorityColor[d.priority]}`}>{PRIORITY_LABELS[d.priority]}</span>
                 </td>
+                <td className="px-4 py-3 text-xs text-gray-600">{INBOUND_STATUS_LABELS[d.current_status]}</td>
                 <td className="px-4 py-3">
-                  <button onClick={() => navigate("/tp/approve-incoming")}
-                    className="text-xs bg-blue-600 text-white px-3 py-1.5 rounded-lg hover:bg-blue-700">Xem xét</button>
+                  <button onClick={() => navigate(`/tp/documents/incoming/${d.id}`)}
+                    className="text-xs bg-blue-600 text-white px-3 py-1.5 rounded-lg hover:bg-blue-700">
+                    {d.current_status === "CHO_PHAN_CONG" ? "Phân công" : "Duyệt kết quả"}
+                  </button>
                 </td>
               </motion.tr>
             ))}

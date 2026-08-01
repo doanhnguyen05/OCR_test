@@ -20,9 +20,11 @@ const statusColor: Record<string, string> = {
   CHO_NHAP_CHI_TIET: "bg-yellow-100 text-yellow-700",
   CHO_OCR: "bg-purple-100 text-purple-700",
   DA_OCR: "bg-indigo-100 text-indigo-700",
-  CHO_DUYET_LD: "bg-orange-100 text-orange-700",
   DA_CHUYEN_XU_LY: "bg-teal-100 text-teal-700",
+  CHO_PHAN_CONG: "bg-amber-100 text-amber-700",
   DANG_XU_LY: "bg-cyan-100 text-cyan-700",
+  CHO_DUYET_KET_QUA: "bg-blue-100 text-blue-700",
+  CHO_DUYET_LD: "bg-orange-100 text-orange-700",
   HOAN_TAT: "bg-green-100 text-green-700",
   LUU_TRU: "bg-gray-100 text-gray-500",
   TU_CHOI: "bg-red-100 text-red-600",
@@ -66,13 +68,13 @@ function DetailPanel({ doc, onClose }: { doc: InboundDoc; onClose: () => void })
     onClose();
   };
 
-  // Step: DA_OCR → CHO_DUYET_LD
+  // Step: DA_OCR → DA_CHUYEN_XU_LY
   const registerAndForward = () => {
     if (!bookNo) { alert("Vui lòng nhập số sổ văn thư"); return; }
     if (!dept) { alert("Vui lòng chọn phòng ban"); return; }
-    updateInboundStatus(doc.id, "CHO_DUYET_LD",
-      { status: "CHO_DUYET_LD", actor: "VTDV", timestamp: now(), note: `Ghi sổ ${bookNo} · Chuyển ${dept}` },
-      { bookEntryNo: bookNo, assignedDept: dept, ldNote: ldNote || undefined }
+    updateInboundStatus(doc.id, "DA_CHUYEN_XU_LY",
+      { status: "DA_CHUYEN_XU_LY", actor: "Văn thư đơn vị", timestamp: now(), note: `Ghi sổ cấp 1: ${bookNo} · Chuyển ${dept}` },
+      { bookEntryNo: bookNo, assignedDept: dept }
     );
     onClose();
   };
@@ -216,7 +218,7 @@ function DetailPanel({ doc, onClose }: { doc: InboundDoc; onClose: () => void })
         {(doc.current_status === "DA_OCR" || doc.current_status === "CHO_NHAP_CHI_TIET") && (
           <button onClick={registerAndForward}
             className="w-full flex items-center justify-center gap-2 bg-green-600 text-white py-2.5 rounded-xl text-sm font-semibold hover:bg-green-700">
-            <Save className="w-4 h-4" /> Ghi sổ & Chuyển lãnh đạo
+            <Save className="w-4 h-4" /> Ghi sổ cấp 1 & Chuyển phòng ban
           </button>
         )}
       </div>
@@ -230,7 +232,7 @@ const FILTER_OPTIONS: { key: InboundStatus | "all"; label: string }[] = [
   { key: "CHO_NHAP_CHI_TIET", label: "Chờ nhập" },
   { key: "CHO_OCR", label: "Chờ OCR" },
   { key: "DA_OCR", label: "Đã OCR" },
-  { key: "CHO_DUYET_LD", label: "Chờ lãnh đạo" },
+  { key: "DA_CHUYEN_XU_LY", label: "Đã chuyển phòng" },
   { key: "HOAN_TAT", label: "Hoàn tất" },
 ];
 
@@ -253,7 +255,7 @@ export default function IncomingDocuments() {
           <div className="flex items-center justify-between">
             <div>
               <h1 className="text-lg font-bold text-gray-900">Quản lý công văn đến</h1>
-              <p className="text-gray-500 text-xs mt-0.5">Tiếp nhận · OCR · Ghi sổ · Chuyển lãnh đạo</p>
+              <p className="text-gray-500 text-xs mt-0.5">Tiếp nhận · OCR · Ghi sổ cấp 1 · Chuyển phòng ban</p>
             </div>
             {urgentCount > 0 && (
               <div className="flex items-center gap-2 bg-orange-50 border border-orange-200 rounded-xl px-3 py-1.5">

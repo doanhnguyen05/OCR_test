@@ -23,14 +23,14 @@ function ChartTooltip({ tip, svgW }: { tip: TooltipState; svgW: number }) {
   const ty = Math.max(4, tip.y - h / 2);
   return (
     <g style={{ pointerEvents: "none" }}>
-      <rect x={tx} y={ty} width={w} height={h} rx={7} fill="white"
-        stroke="#e5e7eb" strokeWidth={1}
+      <rect x={tx} y={ty} width={w} height={h} rx={7} fill="var(--chart-tooltip-bg)"
+        stroke="var(--chart-tooltip-border)" strokeWidth={1}
         style={{ filter: "drop-shadow(0 2px 8px rgba(0,0,0,0.10))" }} />
-      <text x={tx + 10} y={ty + 14} fontSize={10} fill="#6b7280" fontWeight={600}>{tip.label}</text>
+      <text x={tx + 10} y={ty + 14} fontSize={10} fill="var(--chart-label)" fontWeight={600}>{tip.label}</text>
       {tip.values.map((v, i) => (
         <g key={`tv-${i}`}>
           <rect x={tx + 10} y={ty + 22 + i * lineH} width={8} height={8} rx={2} fill={v.color} />
-          <text x={tx + 22} y={ty + 30 + i * lineH} fontSize={10} fill="#111827">
+          <text x={tx + 22} y={ty + 30 + i * lineH} fontSize={10} fill="var(--chart-tooltip-text)">
             {v.name}: <tspan fontWeight={600}>{v.value}</tspan>
           </text>
         </g>
@@ -106,8 +106,8 @@ export function GroupedBarChart({ data, series, height = 260, xKey = "m" }: {
           const y = chartH - (t / maxVal) * chartH;
           return (
             <g key={`yt-${ti}`}>
-              <line x1={0} y1={y} x2={chartW} y2={y} stroke="#f3f4f6" strokeWidth={1} />
-              <text x={-4} y={y + 4} textAnchor="end" fontSize={10} fill="#9ca3af">{t}</text>
+              <line x1={0} y1={y} x2={chartW} y2={y} stroke="var(--chart-grid)" strokeWidth={1} />
+              <text x={-4} y={y + 4} textAnchor="end" fontSize={10} fill="var(--chart-label)">{t}</text>
             </g>
           );
         })}
@@ -135,7 +135,7 @@ export function GroupedBarChart({ data, series, height = 260, xKey = "m" }: {
                     opacity={tip && !isHovered ? 0.4 : 1} />
                 );
               })}
-              <text x={groupX + groupW / 2} y={chartH + 15} textAnchor="middle" fontSize={10} fill="#6b7280">
+              <text x={groupX + groupW / 2} y={chartH + 15} textAnchor="middle" fontSize={10} fill="var(--chart-label)">
                 {d[xKey] as string}
               </text>
             </g>
@@ -176,8 +176,8 @@ export function HorizontalGroupedBarChart({ data, series, height = 210, yKey = "
           const x = (t / 100) * chartW;
           return (
             <g key={`xt-${ti}`}>
-              <line x1={x} y1={0} x2={x} y2={chartH} stroke="#f3f4f6" strokeWidth={1} />
-              <text x={x} y={chartH + 14} textAnchor="middle" fontSize={9} fill="#9ca3af">{t}%</text>
+              <line x1={x} y1={0} x2={x} y2={chartH} stroke="var(--chart-grid)" strokeWidth={1} />
+              <text x={x} y={chartH + 14} textAnchor="middle" fontSize={9} fill="var(--chart-label)">{t}%</text>
             </g>
           );
         })}
@@ -195,7 +195,7 @@ export function HorizontalGroupedBarChart({ data, series, height = 210, yKey = "
               })}
               style={{ cursor: "crosshair" }}>
               <rect x={0} y={rowY} width={chartW} height={rowH} fill="transparent" />
-              <text x={-4} y={rowY + rowH / 2 + 4} textAnchor="end" fontSize={9} fill="#6b7280">
+              <text x={-4} y={rowY + rowH / 2 + 4} textAnchor="end" fontSize={9} fill="var(--chart-label)">
                 {d[yKey] as string}
               </text>
               {series.map((s, si) => {
@@ -270,8 +270,8 @@ export function AreaChart({ data, series, height = 210, xKey = "m" }: {
           const y = PAD.top + chartH - (t / maxVal) * chartH;
           return (
             <g key={`yt-${ti}`}>
-              <line x1={PAD.left} y1={y} x2={PAD.left + chartW} y2={y} stroke="#f3f4f6" strokeWidth={1} />
-              <text x={PAD.left - 4} y={y + 4} textAnchor="end" fontSize={10} fill="#9ca3af">{t}</text>
+              <line x1={PAD.left} y1={y} x2={PAD.left + chartW} y2={y} stroke="var(--chart-grid)" strokeWidth={1} />
+              <text x={PAD.left - 4} y={y + 4} textAnchor="end" fontSize={10} fill="var(--chart-label)">{t}</text>
             </g>
           );
         })}
@@ -295,15 +295,15 @@ export function AreaChart({ data, series, height = 210, xKey = "m" }: {
         ))}
         {hoverIdx !== null && (
           <line x1={px(hoverIdx)} y1={PAD.top} x2={px(hoverIdx)} y2={PAD.top + chartH}
-            stroke="#d1d5db" strokeWidth={1} strokeDasharray="3 3" />
+            stroke="var(--chart-grid)" strokeWidth={1} strokeDasharray="3 3" />
         )}
         {series.map(s => data.map((d, i) => (
           <circle key={`dot-${s.key}-${i}`} cx={px(i)} cy={py(d[s.key] as number)}
-            r={hoverIdx === i ? 5 : 3} fill={s.color} stroke="white" strokeWidth={1.5}
+            r={hoverIdx === i ? 5 : 3} fill={s.color} stroke="var(--chart-dot-stroke)" strokeWidth={1.5}
             style={{ transition: "r 0.15s" }} />
         )))}
         {data.map((d, i) => (
-          <text key={`lbl-${i}`} x={px(i)} y={PAD.top + chartH + 15} textAnchor="middle" fontSize={10} fill="#6b7280">
+          <text key={`lbl-${i}`} x={px(i)} y={PAD.top + chartH + 15} textAnchor="middle" fontSize={10} fill="var(--chart-label)">
             {d[xKey] as string}
           </text>
         ))}
@@ -368,8 +368,8 @@ export function LineChart({ data, series, height = 200, xKey = "m", yMin, yMax, 
           const y = py(t);
           return (
             <g key={`yt-${ti}`}>
-              <line x1={PAD.left} y1={y} x2={PAD.left + chartW} y2={y} stroke="#f3f4f6" strokeWidth={1} />
-              <text x={PAD.left - 4} y={y + 4} textAnchor="end" fontSize={10} fill="#9ca3af">{t}{yUnit}</text>
+              <line x1={PAD.left} y1={y} x2={PAD.left + chartW} y2={y} stroke="var(--chart-grid)" strokeWidth={1} />
+              <text x={PAD.left - 4} y={y + 4} textAnchor="end" fontSize={10} fill="var(--chart-label)">{t}{yUnit}</text>
             </g>
           );
         })}
@@ -381,7 +381,7 @@ export function LineChart({ data, series, height = 200, xKey = "m", yMin, yMax, 
                 <path d={path} fill="none" stroke={s.color} strokeWidth={2} />
                 {data.map((d, i) => (
                   <circle key={`dot-${i}`} cx={px(i)} cy={py(d[s.key] as number)}
-                    r={hoverIdx === i ? 5 : 3} fill={s.color} stroke="white" strokeWidth={1.5} />
+                    r={hoverIdx === i ? 5 : 3} fill={s.color} stroke="var(--chart-dot-stroke)" strokeWidth={1.5} />
                 ))}
               </g>
             );
@@ -396,10 +396,10 @@ export function LineChart({ data, series, height = 200, xKey = "m", yMin, yMax, 
         ))}
         {hoverIdx !== null && (
           <line x1={px(hoverIdx)} y1={PAD.top} x2={px(hoverIdx)} y2={PAD.top + chartH}
-            stroke="#d1d5db" strokeWidth={1} strokeDasharray="3 3" />
+            stroke="var(--chart-grid)" strokeWidth={1} strokeDasharray="3 3" />
         )}
         {data.map((d, i) => (
-          <text key={`lbl-${i}`} x={px(i)} y={PAD.top + chartH + 15} textAnchor="middle" fontSize={10} fill="#6b7280">
+          <text key={`lbl-${i}`} x={px(i)} y={PAD.top + chartH + 15} textAnchor="middle" fontSize={10} fill="var(--chart-label)">
             {d[xKey] as string}
           </text>
         ))}

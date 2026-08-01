@@ -1,496 +1,864 @@
-import { useState } from "react";
-import { motion, AnimatePresence } from "motion/react";
-import { Search, Filter, FileText, Calendar, User, X, ArrowLeft, Download, Eye, Building2, Clock } from "lucide-react";
-import { DocumentPaper } from "../documents/DocumentDetailPage";
+import { useEffect, useMemo, useState } from "react";
+import { motion } from "motion/react";
+import { useNavigate, useSearchParams } from "react-router";
+import {
+  ArrowRight,
+  CalendarDays,
+  ChevronsDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsUp,
+  Download,
+  FileDown,
+  FileText,
+  Printer,
+  RotateCcw,
+  Search,
+  ShieldCheck,
+} from "lucide-react";
+import {
+  CONFIDENTIALITY_LABELS,
+  INBOUND_STATUS_LABELS,
+  OUTBOUND_STATUS_LABELS,
+  PRIORITY_LABELS,
+  useDocuments,
+} from "../../context/DocumentContext";
+import { ROLE_LABELS, useRole } from "../../context/RoleContext";
+import type { Confidentiality, InboundDoc, OutboundDoc } from "../../context/DocumentContext";
+import type { UserRole } from "../../context/RoleContext";
+import { isSameDepartment } from "../../utils/departmentIdentity";
 
-interface SearchResult {
+type Direction = "incoming" | "outgoing";
+type Queue = "all" | "actionable" | "unregistered" | "registered" | "completed";
+
+interface RegistryRow {
   id: string;
-  docNo: string;
-  title: string;
-  type: string;
-  from: string;
+  direction: Direction;
+  registryNo: string;
+  levelOneNo: string;
   date: string;
-  dept: string;
-  signer?: string;
+  refNo: string;
+  title: string;
+  partner: string;
+  type: string;
+  department: string;
+  priority: string;
+  confidentiality: string;
+  handler: string;
+  signer: string;
+  assignedSignerRole?: "tp" | "ld";
+  assignedSignerId?: string;
+  signingAuthority?: "direct" | "delegated";
+  signingDelegationStatus?: "active" | "consumed" | "revoked";
+  statusCode: string;
   status: string;
-  role: string;
-  summary?: string;
-  pages?: number;
+  note: string;
+  levelOneRegistered: boolean;
+  levelTwoRegistered: boolean;
 }
 
-const ALL_DOCS: SearchResult[] = [
-  {
-    id: "1", docNo: "ĐT-2024/152", title: "Hướng dẫn triển khai PM QLVB", type: "Công văn",
-    from: "Bộ TT&TT", date: "10/06/2024", dept: "Toàn đơn vị", status: "Đang xử lý", role: "vtdv",
-    summary: "Bộ Thông tin và Truyền thông hướng dẫn các Sở triển khai phần mềm quản lý văn bản điện tử theo Nghị định 30/2020/NĐ-CP. Yêu cầu hoàn thành trước 31/12/2024.", pages: 4,
-  },
-  {
-    id: "2", docNo: "ĐT-2024/151", title: "Thông báo họp Ban lãnh đạo tháng 6", type: "Thông báo",
-    from: "VP UBND", date: "09/06/2024", dept: "Toàn đơn vị", status: "Đang xử lý", role: "vtdv",
-    summary: "Thông báo cuộc họp Ban lãnh đạo định kỳ tháng 6/2024. Thời gian: 8h00, ngày 15/06/2024 tại Phòng họp tầng 3.", pages: 1,
-  },
-  {
-    id: "3", docNo: "CV-2024/058", title: "Triển khai hệ thống chữ ký số", type: "Công văn",
-    from: "Phòng CNTT", date: "10/06/2024", dept: "Phòng CNTT", status: "Chờ phê duyệt", role: "ld",
-    signer: "Giám đốc",
-    summary: "Đề xuất triển khai hệ thống chữ ký số USB Token tích hợp với phần mềm QLVB. Kinh phí ước tính 850 triệu đồng từ ngân sách CNTT 2024.", pages: 6,
-  },
-  {
-    id: "4", docNo: "QĐ-2024/014", title: "Bổ nhiệm nhân sự phòng kỹ thuật", type: "Quyết định",
-    from: "Phòng Nhân sự", date: "09/06/2024", dept: "Phòng Nhân sự", status: "Chờ phê duyệt", role: "ld",
-    signer: "Giám đốc",
-    summary: "Quyết định bổ nhiệm Nguyễn Văn A vào vị trí Phó trưởng phòng Kỹ thuật từ 01/07/2024. Ứng viên đạt đủ tiêu chí, được Hội đồng bổ nhiệm nhất trí 100%.", pages: 2,
-  },
-  {
-    id: "5", docNo: "BC-2024/022", title: "Báo cáo kết quả triển khai Q2/2024", type: "Báo cáo",
-    from: "Phòng KH-TC", date: "09/06/2024", dept: "Phòng KH-TC", status: "Hoàn thành", role: "vtdv",
-    summary: "Kết quả Q2/2024 đạt 87% kế hoạch. Doanh thu dịch vụ đạt 92% kế hoạch, chi phí vận hành giảm 8% so với Q1. Đề xuất điều chỉnh kế hoạch Q3.", pages: 12,
-  },
-  {
-    id: "6", docNo: "CV-2024/061", title: "Báo cáo kết quả triển khai chuyển đổi số Q2", type: "Báo cáo",
-    from: "Nội bộ", date: "10/06/2024", dept: "Toàn đơn vị", status: "Chờ duyệt", role: "tp",
-    signer: "Trưởng phòng",
-    summary: "Báo cáo kết quả chuyển đổi số Q2/2024. Đã hoàn thành 3/5 chỉ tiêu đề ra. Hai chỉ tiêu còn lại đang trong tiến trình thực hiện.", pages: 8,
-  },
-  {
-    id: "7", docNo: "ĐT-2024/147", title: "Kết quả khảo sát chuyển đổi số", type: "Báo cáo",
-    from: "Sở TT&TT", date: "05/06/2024", dept: "Phòng CNTT", status: "Hoàn thành", role: "vtpb",
-    summary: "Kết quả khảo sát mức độ chuyển đổi số của các đơn vị trực thuộc năm 2024. Đơn vị đạt 78/100 điểm, tăng 12 điểm so với năm 2023.", pages: 20,
-  },
-  {
-    id: "8", docNo: "ĐT-2024/138", title: "Công văn phối hợp liên cơ quan", type: "Công văn",
-    from: "Sở Tư pháp", date: "08/06/2024", dept: "Toàn đơn vị", status: "Hoàn thành", role: "vtpb",
-    summary: "Đề nghị phối hợp xây dựng cơ sở dữ liệu pháp lý liên ngành, chia sẻ thông tin giữa các Sở, ban, ngành theo chủ trương Chính phủ số.", pages: 3,
-  },
-];
+interface RoleRegistryConfig {
+  title: string;
+  description: string;
+  scope: string;
+  incomingTab: string;
+  outgoingTab: string;
+  registryLabel: string;
+  accent: string;
+}
 
-const TYPES = ["Tất cả", "Công văn", "Quyết định", "Thông báo", "Báo cáo", "Kế hoạch"];
-const STATUSES = ["Tất cả", "Đang xử lý", "Chờ phê duyệt", "Chờ duyệt", "Hoàn thành"];
-
-const typeColor: Record<string, string> = {
-  "Công văn": "bg-blue-100 text-blue-700",
-  "Quyết định": "bg-purple-100 text-purple-700",
-  "Thông báo": "bg-green-100 text-green-700",
-  "Báo cáo": "bg-orange-100 text-orange-700",
-  "Kế hoạch": "bg-cyan-100 text-cyan-700",
+const ROLE_CONFIG: Record<UserRole, RoleRegistryConfig> = {
+  admin: {
+    title: "QUẢN LÝ & SỔ VĂN BẢN",
+    description: "Một nơi theo dõi công văn đến, công văn đi và dữ liệu đăng ký toàn hệ thống",
+    scope: "Toàn hệ thống",
+    incomingTab: "Công văn đến",
+    outgoingTab: "Công văn đi",
+    registryLabel: "Số sổ",
+    accent: "text-red-700 bg-red-50 border-red-200",
+  },
+  vtdv: {
+    title: "QUẢN LÝ & SỔ VĂN BẢN CẤP 1",
+    description: "Theo dõi xuyên suốt công văn đến, công văn đi và thực hiện nghiệp vụ cấp 1",
+    scope: "Toàn đơn vị · Có quyền ghi sổ cấp 1",
+    incomingTab: "Công văn đến",
+    outgoingTab: "Công văn đi",
+    registryLabel: "Số đến",
+    accent: "text-green-700 bg-green-50 border-green-200",
+  },
+  vtpb: {
+    title: "QUẢN LÝ & SỔ PHÒNG BAN · CẤP 2",
+    description: "Theo dõi văn bản của phòng và sổ nghiệp vụ cấp 2 tham chiếu bản ghi cấp 1",
+    scope: "Đúng phòng ban · Có quyền ghi sổ cấp 2",
+    incomingTab: "Văn bản đến phòng",
+    outgoingTab: "Văn bản đi của phòng",
+    registryLabel: "Số sổ cấp 2",
+    accent: "text-teal-700 bg-teal-50 border-teal-200",
+  },
+  tp: {
+    title: "VĂN BẢN PHÒNG BAN",
+    description: "Quản lý văn bản của phòng, chuyên viên được giao và tiến độ xử lý",
+    scope: "Phạm vi phòng ban · Chỉ xem",
+    incomingTab: "Văn bản đến phòng",
+    outgoingTab: "Văn bản đi của phòng",
+    registryLabel: "Số sổ",
+    accent: "text-blue-700 bg-blue-50 border-blue-200",
+  },
+  ld: {
+    title: "VĂN BẢN TOÀN ĐƠN VỊ",
+    description: "Theo dõi tổng thể công văn đến, công văn đi và trạng thái phê duyệt",
+    scope: "Toàn đơn vị · Chỉ xem",
+    incomingTab: "Công văn đến",
+    outgoingTab: "Công văn đi",
+    registryLabel: "Số sổ",
+    accent: "text-purple-700 bg-purple-50 border-purple-200",
+  },
+  cv: {
+    title: "VĂN BẢN LIÊN QUAN ĐẾN TÔI",
+    description: "Chỉ gồm văn bản được Trưởng phòng giao và văn bản do tôi soạn",
+    scope: "Cá nhân · Không thực hiện ghi sổ",
+    incomingTab: "Văn bản được giao",
+    outgoingTab: "Văn bản tôi soạn",
+    registryLabel: "Số sổ tham chiếu",
+    accent: "text-orange-700 bg-orange-50 border-orange-200",
+  },
 };
 
-function DocDetailPanel({ doc, onClose }: { doc: SearchResult; onClose: () => void }) {
-  const [showFullDocument, setShowFullDocument] = useState(false);
+const priorityClass: Record<string, string> = {
+  khan: "bg-red-50 text-red-700 border-red-200",
+  quan_trong: "bg-amber-50 text-amber-700 border-amber-200",
+  thuong: "bg-gray-50 text-gray-600 border-gray-200",
+};
 
-  return (
-    <motion.div key="detail" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}>
-      <div className="mb-4 flex items-center gap-2">
-        <button onClick={onClose} className="flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-800 transition-colors">
-          <ArrowLeft className="w-4 h-4" /> Quay lại kết quả
-        </button>
-      </div>
+const confidentialityClass: Record<string, string> = {
+  thuong: "bg-blue-50 text-blue-700 border-blue-200",
+  mat: "bg-rose-50 text-rose-700 border-rose-200",
+  toi_mat: "bg-red-50 text-red-700 border-red-200",
+  tuyet_mat: "bg-red-100 text-red-800 border-red-300",
+};
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* Main detail */}
-        <div className="lg:col-span-2 space-y-4">
-          <div className="bg-white rounded-2xl border border-gray-200 p-6">
-            <div className="flex items-start justify-between mb-4">
-              <div>
-                <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${typeColor[doc.type] || "bg-gray-100 text-gray-500"}`}>{doc.type}</span>
-                <h2 className="text-lg font-bold text-gray-900 mt-2">{doc.title}</h2>
-                <p className="text-sm font-mono text-blue-600 font-semibold mt-0.5">{doc.docNo}</p>
-              </div>
-              <span className={`text-xs px-2.5 py-1 rounded-full font-medium flex-shrink-0 ${doc.status === "Hoàn thành" ? "bg-green-100 text-green-700" : doc.status.includes("Chờ") ? "bg-yellow-100 text-yellow-700" : "bg-blue-100 text-blue-700"}`}>
-                {doc.status}
-              </span>
-            </div>
+function normalizeDate(value: string) {
+  const parts = value.split("/");
+  if (parts.length !== 3) return value;
+  return `${parts[2]}-${parts[1].padStart(2, "0")}-${parts[0].padStart(2, "0")}`;
+}
 
-            <div className="grid grid-cols-2 gap-4 mb-4 text-sm">
-              <div className="flex items-center gap-2 text-gray-600">
-                <Building2 className="w-4 h-4 text-gray-400" />
-                <span><span className="text-gray-400 text-xs">Nơi gửi:</span> {doc.from}</span>
-              </div>
-              <div className="flex items-center gap-2 text-gray-600">
-                <Calendar className="w-4 h-4 text-gray-400" />
-                <span><span className="text-gray-400 text-xs">Ngày:</span> {doc.date}</span>
-              </div>
-              <div className="flex items-center gap-2 text-gray-600">
-                <Building2 className="w-4 h-4 text-gray-400" />
-                <span><span className="text-gray-400 text-xs">Phòng ban:</span> {doc.dept}</span>
-              </div>
-              {doc.signer && (
-                <div className="flex items-center gap-2 text-gray-600">
-                  <User className="w-4 h-4 text-gray-400" />
-                  <span><span className="text-gray-400 text-xs">Người ký:</span> {doc.signer}</span>
-                </div>
-              )}
-              {doc.pages && (
-                <div className="flex items-center gap-2 text-gray-600">
-                  <FileText className="w-4 h-4 text-gray-400" />
-                  <span><span className="text-gray-400 text-xs">Số trang:</span> {doc.pages} trang</span>
-                </div>
-              )}
-            </div>
+function latestNote(document: InboundDoc | OutboundDoc) {
+  return [...document.workflow].reverse().find(step => step.note)?.note || "—";
+}
 
-            {doc.summary && (
-              <div>
-                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Tóm tắt nội dung</p>
-                <p className="text-sm text-gray-700 leading-relaxed bg-gray-50 border border-gray-100 rounded-xl p-4">{doc.summary}</p>
-              </div>
-            )}
-          </div>
+function isIncomingVisible(document: InboundDoc, role: UserRole, department: string, userName: string) {
+  if (role === "admin" || role === "ld" || role === "vtdv") return true;
+  if (role === "vtpb") return isSameDepartment(document.assignedDept, department);
+  if (role === "tp") return isSameDepartment(document.assignedDept, department);
+  return document.assignedStaff === userName;
+}
 
-          {/* Simulated document viewer */}
-          <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-gray-100 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Eye className="w-4 h-4 text-gray-500" />
-                <span className="font-semibold text-gray-800 text-sm">Xem văn bản</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setShowFullDocument(true)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-semibold hover:bg-blue-700"
-                >
-                  <Eye className="w-3.5 h-3.5" /> Xem toàn văn
-                </button>
-                <button className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-blue-600 hover:bg-blue-50 rounded-lg">
-                  <Download className="w-3.5 h-3.5" /> Tải xuống
-                </button>
-              </div>
-            </div>
-            <button
-              onClick={() => setShowFullDocument(true)}
-              className="p-6 bg-gray-50 min-h-64 w-full flex items-center justify-center text-left group"
-              title={`Mở toàn văn ${doc.docNo}`}
-            >
-              <div className="bg-white border border-gray-200 shadow-sm rounded-lg p-8 w-full max-w-md text-xs font-mono text-gray-600 space-y-2 leading-relaxed">
-                <div className="text-center font-bold text-sm">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
-                <div className="text-center">Độc lập - Tự do - Hạnh phúc</div>
-                <div className="text-center text-gray-300">━━━━━━━━━━━━━━━━━━━━━━</div>
-                <div className="flex justify-between mt-2">
-                  <span className="font-semibold">{doc.from.toUpperCase()}</span>
-                  <span>Số: {doc.docNo}</span>
-                </div>
-                <div className="text-right text-gray-500">Ngày {doc.date}</div>
-                <div className="text-center font-bold mt-3">{doc.type.toUpperCase()}</div>
-                <div className="text-center text-gray-500">Về việc: {doc.title}</div>
-                <div className="mt-3 text-blue-600 font-sans font-semibold text-center group-hover:underline">Bấm để đọc toàn bộ nội dung văn bản</div>
-              </div>
-            </button>
-          </div>
-        </div>
+function isOutgoingVisible(document: OutboundDoc, role: UserRole, department: string, userName: string) {
+  if (role === "admin" || role === "ld" || role === "vtdv") return true;
+  if (role === "vtpb" || role === "tp") return isSameDepartment(document.draftingDept, department);
+  return document.author === userName;
+}
 
-        {/* Sidebar: timeline & actions */}
-        <div className="space-y-4">
-          <div className="bg-white rounded-2xl border border-gray-200 p-5">
-            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Thao tác</p>
-            <div className="space-y-2">
-              <button
-                onClick={() => setShowFullDocument(true)}
-                className="w-full flex items-center gap-2 px-3 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-medium hover:bg-blue-700"
-              >
-                <Eye className="w-4 h-4" /> Xem toàn văn
-              </button>
-              <button className="w-full flex items-center gap-2 px-3 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-medium hover:bg-blue-700">
-                <Download className="w-4 h-4" /> Tải xuống PDF
-              </button>
-              <button className="w-full flex items-center gap-2 px-3 py-2.5 border border-gray-200 text-gray-600 rounded-xl text-sm font-medium hover:bg-gray-50">
-                <FileText className="w-4 h-4" /> In văn bản
-              </button>
-            </div>
-          </div>
+function toInboundRow(document: InboundDoc, role: UserRole): RegistryRow {
+  return {
+    id: document.id,
+    direction: "incoming",
+    registryNo: role === "vtpb"
+      ? document.deptBookEntryNo || "—"
+      : role === "vtdv"
+        ? document.bookEntryNo || "—"
+        : document.deptBookEntryNo || document.bookEntryNo || "—",
+    levelOneNo: document.bookEntryNo || "—",
+    date: document.receivedDate || document.date,
+    refNo: document.refNo,
+    title: document.title,
+    partner: document.from,
+    type: document.type,
+    department: document.assignedDept || "Chưa phân phòng",
+    priority: document.priority,
+    confidentiality: document.confidentiality || "thuong",
+    handler: document.assignedStaff || "Chưa phân công",
+    signer: "—",
+    assignedSignerRole: undefined,
+    assignedSignerId: undefined,
+    signingAuthority: undefined,
+    signingDelegationStatus: undefined,
+    statusCode: document.current_status,
+    status: INBOUND_STATUS_LABELS[document.current_status],
+    note: latestNote(document),
+    levelOneRegistered: Boolean(document.bookEntryNo),
+    levelTwoRegistered: Boolean(document.deptBookEntryNo),
+  };
+}
 
-          <div className="bg-white rounded-2xl border border-gray-200 p-5">
-            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Lịch sử xử lý</p>
-            <div className="space-y-3">
-              {[
-                { action: "Tiếp nhận văn bản", who: "Văn thư đơn vị", time: doc.date, done: true },
-                { action: "OCR và nhập metadata", who: "Hệ thống AI", time: doc.date, done: true },
-                { action: "Chuyển lãnh đạo duyệt", who: "Văn thư đơn vị", time: doc.date, done: doc.status !== "Đang xử lý" },
-                { action: "Phê duyệt & Giao xử lý", who: "Lãnh đạo", time: "—", done: doc.status === "Hoàn thành" },
-              ].map((h, i) => (
-                <div key={i} className="flex items-start gap-2.5">
-                  <div className={`w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5 ${h.done ? "bg-green-100" : "bg-gray-100"}`}>
-                    {h.done ? <div className="w-2 h-2 bg-green-500 rounded-full" /> : <Clock className="w-3 h-3 text-gray-400" />}
-                  </div>
-                  <div>
-                    <p className={`text-xs font-medium ${h.done ? "text-gray-800" : "text-gray-400"}`}>{h.action}</p>
-                    <p className="text-[10px] text-gray-400">{h.who} · {h.time}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
+function toOutgoingRow(document: OutboundDoc): RegistryRow {
+  return {
+    id: document.id,
+    direction: "outgoing",
+    registryNo: document.bookEntryNo || "—",
+    levelOneNo: document.bookEntryNo || "—",
+    date: document.issueDate || document.date,
+    refNo: document.refNo,
+    title: document.title,
+    partner: document.recipient,
+    type: document.type,
+    department: document.draftingDept || "Chưa xác định",
+    priority: document.priority || "thuong",
+    confidentiality: document.confidentiality || "thuong",
+    handler: document.author,
+    signer: document.signer || "Chưa ký",
+    assignedSignerRole: document.assignedSignerRole,
+    assignedSignerId: document.assignedSignerId,
+    signingAuthority: document.signingAuthority,
+    signingDelegationStatus: document.signingDelegation?.status,
+    statusCode: document.current_status,
+    status: OUTBOUND_STATUS_LABELS[document.current_status],
+    note: latestNote(document),
+    levelOneRegistered: Boolean(document.bookEntryNo),
+    levelTwoRegistered: false,
+  };
+}
 
-      {showFullDocument && (
-        <div className="document-reader-shell fixed inset-0 z-50 bg-gray-100 overflow-y-auto">
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="min-h-full">
-            <div className="document-reader-header sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-gray-200 shadow-sm">
-              <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-3 flex items-center gap-3">
-                <button
-                  onClick={() => setShowFullDocument(false)}
-                  className="flex items-center gap-1.5 px-2.5 py-2 text-gray-500 hover:text-gray-800 hover:bg-gray-100 rounded-xl text-sm"
-                >
-                  <ArrowLeft className="w-4 h-4" /> <span className="hidden sm:inline">Quay lại chi tiết</span>
-                </button>
-                <div className="w-px h-8 bg-gray-200" />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <p className="text-xs font-mono font-semibold text-blue-600">{doc.docNo}</p>
-                    <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${doc.status === "Hoàn thành" ? "bg-green-100 text-green-700" : doc.status.includes("Chờ") ? "bg-yellow-100 text-yellow-700" : "bg-blue-100 text-blue-700"}`}>
-                      {doc.status}
-                    </span>
-                  </div>
-                  <h2 className="font-bold text-gray-900 mt-0.5 truncate">{doc.title}</h2>
-                </div>
-                <button className="hidden sm:flex items-center gap-2 px-3.5 py-2 border border-gray-200 text-gray-600 rounded-xl text-sm font-medium hover:bg-gray-50">
-                  <Download className="w-4 h-4" /> Tải xuống
-                </button>
-                <button
-                  onClick={() => setShowFullDocument(false)}
-                  className="p-2 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-xl"
-                  title="Đóng trang đọc văn bản"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
+const ACTIONABLE_STATUS: Record<UserRole, Record<Direction, Set<string>>> = {
+  admin: { incoming: new Set(), outgoing: new Set() },
+  vtdv: {
+    incoming: new Set(["MOI_TIEP_NHAN", "CHO_NHAP_CHI_TIET", "CHO_OCR", "DA_OCR"]),
+    outgoing: new Set(["DA_KY_SO", "CHO_PHAT_HANH_GIAY", "DA_PHAT_HANH", "DA_GUI"]),
+  },
+  vtpb: {
+    incoming: new Set(["DA_CHUYEN_XU_LY"]),
+    outgoing: new Set(),
+  },
+  tp: {
+    incoming: new Set(["CHO_PHAN_CONG", "CHO_DUYET_KET_QUA"]),
+    outgoing: new Set(["CHO_DUYET_PHONG", "CHO_KY_SO"]),
+  },
+  ld: {
+    incoming: new Set(["CHO_DUYET_LD"]),
+    outgoing: new Set(["CHO_DUYET_DON_VI", "CHO_KY_SO"]),
+  },
+  cv: {
+    incoming: new Set(["DANG_XU_LY"]),
+    outgoing: new Set(["DU_THAO"]),
+  },
+};
 
-            <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-6 items-start">
-              <DocumentPaper
-                refNo={doc.docNo}
-                title={doc.title}
-                issuer={doc.from}
-                date={doc.date}
-                type={doc.type}
-                summary={doc.summary || `Nội dung chi tiết của văn bản ${doc.docNo}.`}
-              />
+const COMPLETED_STATUS: Record<Direction, Set<string>> = {
+  incoming: new Set(["HOAN_TAT", "LUU_TRU"]),
+  outgoing: new Set(["DA_GUI", "LUU_TRU"]),
+};
+const OUTGOING_REGISTRATION_STATUS = new Set(["DA_KY_SO", "CHO_PHAT_HANH_GIAY"]);
 
-              <aside className="space-y-4 xl:sticky xl:top-24">
-                <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm">
-                  <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-4">Thông tin văn bản</p>
-                  <div className="space-y-3 text-sm">
-                    <div className="flex gap-2">
-                      <FileText className="w-4 h-4 text-gray-400 mt-0.5 shrink-0" />
-                      <div><p className="text-xs text-gray-400">Số hiệu · Loại</p><p className="font-medium text-gray-800">{doc.docNo} · {doc.type}</p></div>
-                    </div>
-                    <div className="flex gap-2">
-                      <Building2 className="w-4 h-4 text-gray-400 mt-0.5 shrink-0" />
-                      <div><p className="text-xs text-gray-400">Cơ quan gửi</p><p className="font-medium text-gray-800">{doc.from}</p></div>
-                    </div>
-                    <div className="flex gap-2">
-                      <Calendar className="w-4 h-4 text-gray-400 mt-0.5 shrink-0" />
-                      <div><p className="text-xs text-gray-400">Ngày văn bản</p><p className="font-medium text-gray-800">{doc.date}</p></div>
-                    </div>
-                    <div className="flex gap-2">
-                      <Building2 className="w-4 h-4 text-gray-400 mt-0.5 shrink-0" />
-                      <div><p className="text-xs text-gray-400">Đơn vị xử lý</p><p className="font-medium text-gray-800">{doc.dept}</p></div>
-                    </div>
-                    {doc.signer && (
-                      <div className="flex gap-2">
-                        <User className="w-4 h-4 text-gray-400 mt-0.5 shrink-0" />
-                        <div><p className="text-xs text-gray-400">Người ký</p><p className="font-medium text-gray-800">{doc.signer}</p></div>
-                      </div>
-                    )}
-                    {doc.pages && (
-                      <div className="flex gap-2">
-                        <FileText className="w-4 h-4 text-gray-400 mt-0.5 shrink-0" />
-                        <div><p className="text-xs text-gray-400">Độ dài</p><p className="font-medium text-gray-800">{doc.pages} trang</p></div>
-                      </div>
-                    )}
-                  </div>
-                </div>
+function isAwaitingRegistration(row: RegistryRow, role: UserRole) {
+  if (role === "vtdv" && row.direction === "incoming") return !row.levelOneRegistered;
+  if (role === "vtdv" && row.direction === "outgoing") {
+    return !row.levelOneRegistered && OUTGOING_REGISTRATION_STATUS.has(row.statusCode);
+  }
+  return role === "vtpb" && row.direction === "incoming" && !row.levelTwoRegistered;
+}
 
-                <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm">
-                  <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Lịch sử xử lý</p>
-                  <div className="space-y-3">
-                    {[
-                      { action: "Tiếp nhận văn bản", who: "Văn thư đơn vị", time: doc.date, done: true },
-                      { action: "OCR và nhập metadata", who: "Hệ thống AI", time: doc.date, done: true },
-                      { action: "Chuyển lãnh đạo duyệt", who: "Văn thư đơn vị", time: doc.date, done: doc.status !== "Đang xử lý" },
-                      { action: "Phê duyệt & Giao xử lý", who: "Lãnh đạo", time: "—", done: doc.status === "Hoàn thành" },
-                    ].map((history, index) => (
-                      <div key={index} className="flex items-start gap-2.5">
-                        <div className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${history.done ? "bg-green-100" : "bg-gray-100"}`}>
-                          {history.done ? <div className="w-2 h-2 bg-green-500 rounded-full" /> : <Clock className="w-3 h-3 text-gray-400" />}
-                        </div>
-                        <div>
-                          <p className={`text-xs font-medium ${history.done ? "text-gray-800" : "text-gray-400"}`}>{history.action}</p>
-                          <p className="text-[10px] text-gray-400">{history.who} · {history.time}</p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </aside>
-            </div>
-          </motion.div>
-        </div>
-      )}
-    </motion.div>
-  );
+function isRegistered(row: RegistryRow, role: UserRole) {
+  if (role === "vtpb" && row.direction === "incoming") return row.levelTwoRegistered;
+  return row.levelOneRegistered;
+}
+
+function isAssignedSigningAction(row: RegistryRow, role: UserRole, userId?: string) {
+  if (row.statusCode !== "CHO_KY_SO") return false;
+  if (!userId || row.assignedSignerRole !== role || row.assignedSignerId !== userId) return false;
+  if (role === "ld") return row.signingAuthority === "direct";
+  if (role === "tp") {
+    return row.signingAuthority === "delegated" && row.signingDelegationStatus === "active";
+  }
+  return false;
+}
+
+function matchesQueue(row: RegistryRow, role: UserRole, queue: Queue, userId?: string) {
+  if (queue === "all") return true;
+  if (queue === "actionable") {
+    if (row.statusCode === "CHO_KY_SO" && !isAssignedSigningAction(row, role, userId)) return false;
+    return ACTIONABLE_STATUS[role][row.direction].has(row.statusCode);
+  }
+  if (queue === "unregistered") return isAwaitingRegistration(row, role);
+  if (queue === "registered") return isRegistered(row, role);
+  return COMPLETED_STATUS[row.direction].has(row.statusCode);
+}
+
+function getActionLabel(row: RegistryRow, role: UserRole, userId?: string) {
+  if (role === "vtdv" && row.direction === "incoming") {
+    if (row.statusCode === "MOI_TIEP_NHAN") return "Tiếp nhận";
+    if (row.statusCode === "CHO_NHAP_CHI_TIET") return "Gửi OCR";
+    if (row.statusCode === "CHO_OCR") return "Theo dõi OCR";
+    if (row.statusCode === "DA_OCR") return "Ghi sổ cấp 1";
+  }
+  if (role === "vtdv" && row.direction === "outgoing") {
+    if (row.statusCode === "DA_KY_SO" || row.statusCode === "CHO_PHAT_HANH_GIAY") return "Cấp số & phát hành";
+    if (row.statusCode === "DA_PHAT_HANH") return "Gửi văn bản";
+    if (row.statusCode === "DA_GUI") return "Lưu trữ";
+  }
+  if (role === "vtpb" && row.direction === "incoming" && row.statusCode === "DA_CHUYEN_XU_LY") return "Ghi sổ cấp 2";
+  if (role === "tp") {
+    if (row.statusCode === "CHO_PHAN_CONG") return "Phân công";
+    if (row.statusCode === "CHO_DUYET_KET_QUA" || row.statusCode === "CHO_DUYET_PHONG") return "Duyệt";
+    if (isAssignedSigningAction(row, role, userId)) return "Ký theo ủy quyền";
+  }
+  if (role === "ld" && (row.statusCode === "CHO_DUYET_LD" || row.statusCode === "CHO_DUYET_DON_VI")) return "Phê duyệt";
+  if (role === "ld" && isAssignedSigningAction(row, role, userId)) return "Ký số";
+  if (role === "cv" && row.direction === "incoming" && row.statusCode === "DANG_XU_LY") return "Cập nhật kết quả";
+  if (role === "cv" && row.direction === "outgoing" && row.statusCode === "DU_THAO") return "Xem dự thảo";
+  return "Xem chi tiết";
+}
+
+function unique(values: string[]) {
+  return Array.from(new Set(values)).sort((a, b) => a.localeCompare(b, "vi"));
+}
+
+function escapeCsv(value: string | number) {
+  return `"${String(value).replaceAll('"', '""')}"`;
 }
 
 export default function SearchSystem() {
-  const [query, setQuery] = useState("");
-  const [typeFilter, setTypeFilter] = useState("Tất cả");
-  const [statusFilter, setStatusFilter] = useState("Tất cả");
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { user } = useRole();
+  const { inbound, outbound } = useDocuments();
+  const role = user?.role || "cv";
+  const config = ROLE_CONFIG[role];
+  const isRegistryRole = role === "vtdv" || role === "vtpb";
+  const queryFromUrl = searchParams.get("q") || "";
+  const requestedDirection = searchParams.get("direction");
+  const normalizedGlobalQuery = queryFromUrl.trim().toLocaleLowerCase("vi");
+  const incomingGlobalMatch = normalizedGlobalQuery !== "" && inbound.some(document =>
+    [document.refNo, document.title, document.from, document.bookEntryNo, document.assignedStaff]
+      .some(value => value?.toLocaleLowerCase("vi").includes(normalizedGlobalQuery)),
+  );
+  const outgoingGlobalMatch = normalizedGlobalQuery !== "" && outbound.some(document =>
+    [document.refNo, document.title, document.recipient, document.author, document.signer, document.bookEntryNo]
+      .some(value => value?.toLocaleLowerCase("vi").includes(normalizedGlobalQuery)),
+  );
+  const direction: Direction = requestedDirection === "outgoing"
+    ? "outgoing"
+    : requestedDirection === "incoming"
+      ? "incoming"
+      : outgoingGlobalMatch && !incomingGlobalMatch
+        ? "outgoing"
+        : "incoming";
+  const requestedQueue = searchParams.get("queue");
+  const queue: Queue = (
+    requestedQueue === "all" ||
+    requestedQueue === "actionable" ||
+    requestedQueue === "unregistered" ||
+    requestedQueue === "registered" ||
+    requestedQueue === "completed"
+  ) ? requestedQueue : role === "admin" ? "all" : "actionable";
+  const [query, setQuery] = useState(queryFromUrl);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
-  const [showFilters, setShowFilters] = useState(false);
-  const [searched, setSearched] = useState(true);
-  const [selectedDoc, setSelectedDoc] = useState<SearchResult | null>(null);
+  const [departmentFilter, setDepartmentFilter] = useState("Tất cả");
+  const [typeFilter, setTypeFilter] = useState("Tất cả");
+  const [priorityFilter, setPriorityFilter] = useState("Tất cả");
+  const [confidentialityFilter, setConfidentialityFilter] = useState("Tất cả");
+  const [statusFilter, setStatusFilter] = useState("Tất cả");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [toolbarCollapsed, setToolbarCollapsed] = useState(false);
 
-  const results = ALL_DOCS.filter(d => {
-    const matchQuery = !query || d.title.toLowerCase().includes(query.toLowerCase()) || d.docNo.toLowerCase().includes(query.toLowerCase()) || d.from.toLowerCase().includes(query.toLowerCase()) || (d.signer || "").toLowerCase().includes(query.toLowerCase());
-    const matchType = typeFilter === "Tất cả" || d.type === typeFilter;
-    const matchStatus = statusFilter === "Tất cả" || d.status === statusFilter;
-    const [day, month, year] = d.date.split("/");
-    const normalizedDate = `${year}-${month}-${day}`;
-    const matchDateFrom = !dateFrom || normalizedDate >= dateFrom;
-    const matchDateTo = !dateTo || normalizedDate <= dateTo;
-    return matchQuery && matchType && matchStatus && matchDateFrom && matchDateTo;
-  });
+  useEffect(() => {
+    setQuery(queryFromUrl);
+  }, [queryFromUrl]);
 
-  const doSearch = () => { setSearched(true); setSelectedDoc(null); };
+  const rows = useMemo(() => {
+    if (!user) return [];
+    if (direction === "incoming") {
+      return inbound
+        .filter(document => isIncomingVisible(document, role, user.dept, user.name))
+        .map(document => toInboundRow(document, role));
+    }
+    return outbound
+      .filter(document => isOutgoingVisible(document, role, user.dept, user.name))
+      .map(toOutgoingRow);
+  }, [direction, inbound, outbound, role, user]);
+
+  const queueOptions = useMemo(() => {
+    const canRegister = role === "vtdv" || (role === "vtpb" && direction === "incoming");
+    const options: { key: Queue; label: string }[] = [
+      { key: "all", label: "Tất cả" },
+      { key: "actionable", label: "Cần tôi xử lý" },
+      ...(canRegister
+        ? [
+          { key: "unregistered" as Queue, label: "Chưa ghi sổ" },
+          { key: "registered" as Queue, label: "Đã ghi sổ" },
+        ]
+        : []),
+      { key: "completed", label: "Hoàn tất" },
+    ];
+    return options.map(option => ({
+      ...option,
+      count: rows.filter(row => matchesQueue(row, role, option.key, user?.id)).length,
+    }));
+  }, [direction, role, rows, user?.id]);
+
+  const filterOptions = useMemo(() => ({
+    departments: unique(rows.map(row => direction === "incoming" ? row.partner : row.department)),
+    types: unique(rows.map(row => row.type)),
+    statuses: unique(rows.map(row => row.status)),
+  }), [direction, rows]);
+
+  const filteredRows = useMemo(() => {
+    const normalizedQuery = query.trim().toLocaleLowerCase("vi");
+    return rows.filter(row => {
+      const searchable = [
+        row.registryNo,
+        row.levelOneNo,
+        row.refNo,
+        row.title,
+        row.partner,
+        row.department,
+        row.handler,
+        row.signer,
+        row.note,
+      ].join(" ").toLocaleLowerCase("vi");
+      const rowDate = normalizeDate(row.date);
+      return (
+        matchesQueue(row, role, queue, user?.id) &&
+        (!normalizedQuery || searchable.includes(normalizedQuery)) &&
+        (!dateFrom || rowDate >= dateFrom) &&
+        (!dateTo || rowDate <= dateTo) &&
+        (departmentFilter === "Tất cả" || (direction === "incoming" ? row.partner : row.department) === departmentFilter) &&
+        (typeFilter === "Tất cả" || row.type === typeFilter) &&
+        (priorityFilter === "Tất cả" || row.priority === priorityFilter) &&
+        (confidentialityFilter === "Tất cả" || row.confidentiality === confidentialityFilter) &&
+        (statusFilter === "Tất cả" || row.status === statusFilter)
+      );
+    });
+  }, [
+    confidentialityFilter,
+    dateFrom,
+    dateTo,
+    departmentFilter,
+    direction,
+    priorityFilter,
+    query,
+    queue,
+    role,
+    rows,
+    statusFilter,
+    typeFilter,
+    user?.id,
+  ]);
+
+  const pageCount = Math.max(1, Math.ceil(filteredRows.length / pageSize));
+  const pageRows = filteredRows.slice((page - 1) * pageSize, page * pageSize);
+
+  useEffect(() => {
+    setPage(1);
+  }, [
+    confidentialityFilter,
+    dateFrom,
+    dateTo,
+    departmentFilter,
+    direction,
+    priorityFilter,
+    query,
+    queue,
+    statusFilter,
+    typeFilter,
+  ]);
+
+  useEffect(() => {
+    if (page > pageCount) setPage(pageCount);
+  }, [page, pageCount]);
+
+  const clearFilters = () => {
+    setQuery("");
+    setDateFrom("");
+    setDateTo("");
+    setDepartmentFilter("Tất cả");
+    setTypeFilter("Tất cả");
+    setPriorityFilter("Tất cả");
+    setConfidentialityFilter("Tất cả");
+    setStatusFilter("Tất cả");
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("q");
+    nextParams.delete("focus");
+    setSearchParams(nextParams, { replace: true });
+  };
+
+  const updateWorkspaceParam = (key: "direction" | "queue", value: string) => {
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set(key, value);
+    if (key === "direction") nextParams.set("queue", "actionable");
+    setSearchParams(nextParams);
+  };
+
+  const exportCsv = () => {
+    const headers = direction === "incoming"
+      ? ["STT", config.registryLabel, "Số cấp 1", "Ngày đến", "Số ký hiệu", "Trích yếu", "Nơi gửi", "Loại văn bản", "Độ khẩn", "Độ mật", "Người xử lý", "Trạng thái", "Ghi chú"]
+      : ["STT", "Số sổ đi", "Ngày ban hành", "Số ký hiệu", "Trích yếu", "Nơi nhận", "Loại văn bản", "Phòng soạn", "Người ký", "Người soạn", "Trạng thái", "Ghi chú"];
+    const body = filteredRows.map((row, index) => (
+      direction === "incoming"
+        ? [
+          index + 1,
+          row.registryNo,
+          row.levelOneNo,
+          row.date,
+          row.refNo,
+          row.title,
+          row.partner,
+          row.type,
+          PRIORITY_LABELS[row.priority],
+          CONFIDENTIALITY_LABELS[row.confidentiality as Confidentiality],
+          row.handler,
+          row.status,
+          row.note,
+        ]
+        : [
+          index + 1,
+          row.registryNo,
+          row.date,
+          row.refNo,
+          row.title,
+          row.partner,
+          row.type,
+          row.department,
+          row.signer,
+          row.handler,
+          row.status,
+          row.note,
+        ]
+    ));
+    const csv = "\uFEFF" + [headers, ...body].map(line => line.map(escapeCsv).join(",")).join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${direction === "incoming" ? "so-cong-van-den" : "so-cong-van-di"}-${role}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const openDocument = (row: RegistryRow) => {
+    navigate(`/${role}/documents/${row.direction}/${row.id}`);
+  };
+
+  const startIndex = filteredRows.length === 0 ? 0 : (page - 1) * pageSize + 1;
+  const endIndex = Math.min(page * pageSize, filteredRows.length);
+  const activeFilters = [
+    query,
+    dateFrom,
+    dateTo,
+    departmentFilter !== "Tất cả" ? departmentFilter : "",
+    typeFilter !== "Tất cả" ? typeFilter : "",
+    priorityFilter !== "Tất cả" ? priorityFilter : "",
+    confidentialityFilter !== "Tất cả" ? confidentialityFilter : "",
+    statusFilter !== "Tất cả" ? statusFilter : "",
+  ].filter(Boolean).length;
 
   return (
-    <div className="p-6 max-w-5xl mx-auto">
-      <motion.div className="mb-6" initial={{ y: -15, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
-        <h1 className="text-xl font-bold text-gray-900">Tra cứu văn bản</h1>
-        <p className="text-gray-500 text-sm mt-0.5">Danh sách hiển thị tự động và cập nhật ngay khi nhập từ khóa hoặc thay đổi bộ lọc</p>
-      </motion.div>
-
-      {/* Search bar */}
-      <motion.div initial={{ y: 10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.1 }}
-        className="bg-white rounded-2xl border border-gray-200 p-4 mb-4">
-        <div className="flex gap-3 mb-3">
-          <div className="flex-1 relative">
-            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => e.key === "Enter" && doSearch()}
-              placeholder="Tìm theo số công văn, trích yếu, người ký, cơ quan gửi..."
-              className="w-full pl-10 pr-4 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30" />
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="p-4 lg:p-6 min-h-full">
+      <div className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
+        <div className="px-4 lg:px-6 pt-5 border-b border-gray-200">
+          <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-2">
+                <FileText className="w-5 h-5 text-blue-700" />
+                <h1 className="text-lg font-bold text-slate-900 tracking-tight">{config.title}</h1>
+              </div>
+              <p className="text-xs text-gray-500 mt-1">{config.description}</p>
+            </div>
+            <div className={`inline-flex items-center gap-2 border rounded-lg px-3 py-2 text-xs font-semibold ${config.accent}`}>
+              <ShieldCheck className="w-4 h-4" />
+              <span>{ROLE_LABELS[role].label}: {config.scope}</span>
+            </div>
           </div>
-          <button onClick={() => setShowFilters(!showFilters)}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border text-sm font-medium transition-colors ${showFilters ? "border-blue-400 bg-blue-50 text-blue-700" : "border-gray-200 text-gray-600 hover:bg-gray-50"}`}>
-            <Filter className="w-4 h-4" /> Bộ lọc
-          </button>
-          <button onClick={() => { setQuery(""); setTypeFilter("Tất cả"); setStatusFilter("Tất cả"); setDateFrom(""); setDateTo(""); setSelectedDoc(null); }}
-            className="bg-blue-600 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-blue-700">
-            Xem tất cả
-          </button>
+
+          <div className="flex gap-7 mt-5" role="tablist" aria-label="Loại công văn">
+            {(["incoming", "outgoing"] as Direction[]).map(tab => (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                aria-selected={direction === tab}
+                onClick={() => updateWorkspaceParam("direction", tab)}
+                className={`pb-3 text-sm font-semibold border-b-2 transition-colors ${
+                  direction === tab
+                    ? "border-blue-600 text-blue-700"
+                    : "border-transparent text-gray-500 hover:text-gray-800"
+                }`}
+              >
+                {tab === "incoming" ? config.incomingTab : config.outgoingTab}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2 py-3.5 border-t border-gray-100 overflow-x-auto print:hidden">
+            {queueOptions.map(option => (
+              <button
+                key={option.key}
+                type="button"
+                onClick={() => updateWorkspaceParam("queue", option.key)}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                  queue === option.key
+                    ? "bg-blue-600 border-blue-600 text-white"
+                    : "bg-white border-gray-200 text-gray-600 hover:bg-gray-50"
+                }`}
+              >
+                {option.label}
+                <span className={queue === option.key ? "text-blue-100" : "text-gray-400"}>{option.count}</span>
+              </button>
+            ))}
+          </div>
         </div>
 
-        <AnimatePresence>
-          {showFilters && (
-            <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
-              <div className="pt-3 border-t border-gray-100 grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <div>
-                  <label className="text-xs font-medium text-gray-500 mb-1.5 block">Loại văn bản</label>
-                  <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)}
-                    className="w-full border border-gray-200 rounded-lg px-3 py-2 text-xs focus:outline-none">
-                    {TYPES.map(t => <option key={t}>{t}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="text-xs font-medium text-gray-500 mb-1.5 block">Trạng thái</label>
-                  <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}
-                    className="w-full border border-gray-200 rounded-lg px-3 py-2 text-xs focus:outline-none">
-                    {STATUSES.map(s => <option key={s}>{s}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="text-xs font-medium text-gray-500 mb-1.5 block flex items-center gap-1"><Calendar className="w-3 h-3" /> Từ ngày</label>
-                  <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)}
-                    className="w-full border border-gray-200 rounded-lg px-3 py-2 text-xs focus:outline-none" />
-                </div>
-                <div>
-                  <label className="text-xs font-medium text-gray-500 mb-1.5 block flex items-center gap-1"><Calendar className="w-3 h-3" /> Đến ngày</label>
-                  <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)}
-                    className="w-full border border-gray-200 rounded-lg px-3 py-2 text-xs focus:outline-none" />
-                </div>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </motion.div>
+        <div className="px-4 lg:px-6 py-4 border-b border-gray-200 bg-gray-50/70 print:hidden">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-xs font-medium text-gray-500">
+              {filteredRows.length} văn bản · {activeFilters > 0 ? `${activeFilters} bộ lọc đang áp dụng` : "Đang hiển thị thông tin tổng quan"}
+            </p>
+            <button
+              type="button"
+              onClick={() => setToolbarCollapsed((collapsed) => !collapsed)}
+              aria-expanded={!toolbarCollapsed}
+              className="registry-button border-gray-200 text-gray-600 bg-white hover:bg-gray-50"
+            >
+              {toolbarCollapsed ? <ChevronsDown className="w-3.5 h-3.5" /> : <ChevronsUp className="w-3.5 h-3.5" />}
+              {toolbarCollapsed ? "Mở chức năng" : "Thu gọn"}
+            </button>
+          </div>
 
-      {/* Results or Detail */}
-      <AnimatePresence mode="wait">
-        {selectedDoc ? (
-          <DocDetailPanel key="detail" doc={selectedDoc} onClose={() => setSelectedDoc(null)} />
-        ) : searched ? (
-          <motion.div key="results" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-            <div className="flex items-center justify-between mb-3">
-              <p className="text-sm text-gray-600">Tìm thấy <span className="font-semibold text-gray-900">{results.length}</span> văn bản · Bấm vào dòng để xem chi tiết</p>
-              {(query || typeFilter !== "Tất cả" || statusFilter !== "Tất cả" || dateFrom || dateTo) && (
-                <button onClick={() => { setQuery(""); setTypeFilter("Tất cả"); setStatusFilter("Tất cả"); setDateFrom(""); setDateTo(""); setSearched(true); }}
-                  className="text-xs text-gray-400 hover:text-gray-600 flex items-center gap-1">
-                  <X className="w-3 h-3" /> Xóa bộ lọc
-                </button>
+          {!toolbarCollapsed && <div className="mt-3">
+          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2.5">
+            <label className="filter-field">
+              <span>Từ ngày</span>
+              <div className="relative">
+                <CalendarDays className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                <input type="date" value={dateFrom} onChange={event => setDateFrom(event.target.value)} className="filter-control pl-8" />
+              </div>
+            </label>
+            <label className="filter-field">
+              <span>Đến ngày</span>
+              <div className="relative">
+                <CalendarDays className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                <input type="date" value={dateTo} onChange={event => setDateTo(event.target.value)} className="filter-control pl-8" />
+              </div>
+            </label>
+            <label className="filter-field">
+              <span>{direction === "incoming" ? "Cơ quan gửi" : "Phòng soạn"}</span>
+              <select value={departmentFilter} onChange={event => setDepartmentFilter(event.target.value)} className="filter-control">
+                <option>Tất cả</option>
+                {filterOptions.departments.map(value => <option key={value}>{value}</option>)}
+              </select>
+            </label>
+            <label className="filter-field">
+              <span>Loại văn bản</span>
+              <select value={typeFilter} onChange={event => setTypeFilter(event.target.value)} className="filter-control">
+                <option>Tất cả</option>
+                {filterOptions.types.map(value => <option key={value}>{value}</option>)}
+              </select>
+            </label>
+            <label className="filter-field">
+              <span>Độ khẩn</span>
+              <select value={priorityFilter} onChange={event => setPriorityFilter(event.target.value)} className="filter-control">
+                <option value="Tất cả">Tất cả</option>
+                <option value="thuong">Thường</option>
+                <option value="quan_trong">Quan trọng</option>
+                <option value="khan">Khẩn</option>
+              </select>
+            </label>
+            <label className="filter-field">
+              <span>Độ mật</span>
+              <select value={confidentialityFilter} onChange={event => setConfidentialityFilter(event.target.value)} className="filter-control">
+                <option value="Tất cả">Tất cả</option>
+                <option value="thuong">Thường</option>
+                <option value="mat">Mật</option>
+                <option value="toi_mat">Tối mật</option>
+                <option value="tuyet_mat">Tuyệt mật</option>
+              </select>
+            </label>
+          </div>
+
+          <div className="mt-3 flex flex-col xl:flex-row gap-2.5 xl:items-end">
+            <label className="filter-field flex-1">
+              <span>Từ khóa</span>
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                <input
+                  value={query}
+                  onChange={event => setQuery(event.target.value)}
+                  placeholder="Tìm số sổ, số ký hiệu, trích yếu, nơi gửi/nhận, người xử lý..."
+                  className="filter-control pl-8"
+                  autoFocus={searchParams.get("focus") === "search"}
+                />
+              </div>
+            </label>
+            <label className="filter-field w-full xl:w-56">
+              <span>Trạng thái xử lý</span>
+              <select value={statusFilter} onChange={event => setStatusFilter(event.target.value)} className="filter-control">
+                <option>Tất cả</option>
+                {filterOptions.statuses.map(value => <option key={value}>{value}</option>)}
+              </select>
+            </label>
+            <div className="flex items-center gap-2 flex-wrap">
+              <button type="button" onClick={clearFilters} className="registry-button border-gray-200 text-gray-600 bg-white hover:bg-gray-50">
+                <RotateCcw className="w-3.5 h-3.5" /> Đặt lại
+                {activeFilters > 0 && <span className="bg-blue-100 text-blue-700 rounded-full px-1.5">{activeFilters}</span>}
+              </button>
+              <button type="button" onClick={exportCsv} className="registry-button border-emerald-200 text-emerald-700 bg-emerald-50 hover:bg-emerald-100">
+                <Download className="w-3.5 h-3.5" /> Xuất Excel
+              </button>
+              <button type="button" onClick={() => window.print()} className="registry-button border-rose-200 text-rose-700 bg-rose-50 hover:bg-rose-100">
+                <FileDown className="w-3.5 h-3.5" /> Xuất PDF
+              </button>
+              <button type="button" onClick={() => window.print()} className="registry-button border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100">
+                <Printer className="w-3.5 h-3.5" /> {isRegistryRole ? "In sổ" : "In danh sách"}
+              </button>
+            </div>
+          </div>
+          </div>}
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[1320px] text-left">
+            <thead className="bg-slate-50 border-b border-gray-200 text-[11px] uppercase tracking-wide text-slate-500">
+              {direction === "incoming" ? (
+                <tr>
+                  <th className="registry-th w-14 text-center">STT</th>
+                  <th className="registry-th">{config.registryLabel}</th>
+                  {role === "vtpb" && <th className="registry-th">Số cấp 1</th>}
+                  <th className="registry-th">Ngày đến</th>
+                  <th className="registry-th">Số ký hiệu</th>
+                  <th className="registry-th min-w-[280px]">Trích yếu</th>
+                  <th className="registry-th">Nơi gửi</th>
+                  <th className="registry-th">Loại văn bản</th>
+                  <th className="registry-th">Độ khẩn</th>
+                  <th className="registry-th">Độ mật</th>
+                  <th className="registry-th">Người xử lý</th>
+                  <th className="registry-th">Trạng thái</th>
+                  <th className="registry-th min-w-[210px]">Ghi chú</th>
+                  <th className="registry-th min-w-[150px] text-center">Thao tác</th>
+                </tr>
+              ) : (
+                <tr>
+                  <th className="registry-th w-14 text-center">STT</th>
+                  <th className="registry-th">Số sổ đi</th>
+                  <th className="registry-th">Ngày ban hành</th>
+                  <th className="registry-th">Số ký hiệu</th>
+                  <th className="registry-th min-w-[280px]">Trích yếu</th>
+                  <th className="registry-th">Nơi nhận</th>
+                  <th className="registry-th">Loại văn bản</th>
+                  <th className="registry-th">Phòng soạn</th>
+                  <th className="registry-th">Người ký</th>
+                  <th className="registry-th">Người soạn</th>
+                  <th className="registry-th">Trạng thái</th>
+                  <th className="registry-th min-w-[210px]">Ghi chú</th>
+                  <th className="registry-th min-w-[150px] text-center">Thao tác</th>
+                </tr>
               )}
-            </div>
+            </thead>
+            <tbody className="divide-y divide-gray-100 registry-density-compact">
+              {pageRows.map((row, index) => (
+                <tr
+                  key={`${row.direction}-${row.id}`}
+                  onClick={() => openDocument(row)}
+                  className="hover:bg-blue-50/60 cursor-pointer transition-colors group"
+                >
+                  <td className="registry-td text-center text-gray-400">{(page - 1) * pageSize + index + 1}</td>
+                  <td className="registry-td font-mono font-semibold text-blue-700">{row.registryNo}</td>
+                  {direction === "incoming" && role === "vtpb" && (
+                    <td className="registry-td font-mono text-slate-600">{row.levelOneNo}</td>
+                  )}
+                  <td className="registry-td whitespace-nowrap text-gray-600">{row.date}</td>
+                  <td className="registry-td font-mono font-medium text-slate-700">{row.refNo}</td>
+                  <td className="registry-td">
+                    <p className="font-medium text-slate-800 leading-5">{row.title}</p>
+                    {role === "cv" && direction === "incoming" && (
+                      <p className="text-[11px] text-orange-600 mt-0.5">Nhiệm vụ do Trưởng phòng phân công</p>
+                    )}
+                  </td>
+                  <td className="registry-td text-gray-600">{row.partner}</td>
+                  <td className="registry-td text-gray-600">{row.type}</td>
+                  {direction === "incoming" ? (
+                    <>
+                      <td className="registry-td">
+                        <span className={`registry-badge ${priorityClass[row.priority] || priorityClass.thuong}`}>
+                          {PRIORITY_LABELS[row.priority] || row.priority}
+                        </span>
+                      </td>
+                      <td className="registry-td">
+                        <span className={`registry-badge ${confidentialityClass[row.confidentiality] || confidentialityClass.thuong}`}>
+                          {CONFIDENTIALITY_LABELS[row.confidentiality as Confidentiality] || row.confidentiality}
+                        </span>
+                      </td>
+                      <td className="registry-td text-gray-600">{row.handler}</td>
+                    </>
+                  ) : (
+                    <>
+                      <td className="registry-td text-gray-600">{row.department}</td>
+                      <td className="registry-td text-gray-600">{row.signer}</td>
+                      <td className="registry-td text-gray-600">{row.handler}</td>
+                    </>
+                  )}
+                  <td className="registry-td">
+                    <span className="registry-badge bg-slate-50 text-slate-700 border-slate-200">{row.status}</span>
+                  </td>
+                  <td className="registry-td text-gray-500 leading-5">{row.note}</td>
+                  <td className="registry-td text-center">
+                    <button
+                      type="button"
+                      onClick={event => {
+                        event.stopPropagation();
+                        openDocument(row);
+                      }}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-[11px] font-semibold text-blue-700 hover:bg-blue-100"
+                      title={getActionLabel(row, role, user?.id)}
+                    >
+                      {getActionLabel(row, role, user?.id)}
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
 
-            {results.length === 0 ? (
-              <div className="text-center py-16 bg-white rounded-2xl border border-gray-200">
-                <Search className="w-10 h-10 text-gray-200 mx-auto mb-3" />
-                <p className="text-gray-400 text-sm">Không tìm thấy văn bản phù hợp</p>
-                <p className="text-gray-300 text-xs mt-1">Thử thay đổi từ khóa hoặc bộ lọc</p>
-              </div>
-            ) : (
-              <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="bg-gray-50 text-gray-500 text-xs border-b border-gray-100">
-                      <th className="text-left px-5 py-3 font-medium">Số hiệu</th>
-                      <th className="text-left px-4 py-3 font-medium">Tiêu đề</th>
-                      <th className="text-left px-4 py-3 font-medium">Loại</th>
-                      <th className="text-left px-4 py-3 font-medium">Nơi gửi</th>
-                      <th className="text-left px-4 py-3 font-medium">Ngày</th>
-                      <th className="text-left px-4 py-3 font-medium">Trạng thái</th>
-                      <th className="text-left px-4 py-3 font-medium">Chi tiết</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {results.map((doc, i) => (
-                      <motion.tr key={doc.id} initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}
-                        className="border-t border-gray-50 hover:bg-blue-50/30 cursor-pointer group transition-colors"
-                        onClick={() => setSelectedDoc(doc)}>
-                        <td className="px-5 py-3 font-mono text-xs text-blue-600 font-semibold">{doc.docNo}</td>
-                        <td className="px-4 py-3 text-xs text-gray-800 max-w-xs">
-                          <p className="font-medium truncate group-hover:text-blue-700 transition-colors">{doc.title}</p>
-                          {doc.signer && <p className="text-[10px] text-gray-400 flex items-center gap-1 mt-0.5"><User className="w-2.5 h-2.5" />Người ký: {doc.signer}</p>}
-                        </td>
-                        <td className="px-4 py-3"><span className={`text-xs px-2 py-0.5 rounded-full font-medium ${typeColor[doc.type] || "bg-gray-100 text-gray-500"}`}>{doc.type}</span></td>
-                        <td className="px-4 py-3 text-xs text-gray-500">{doc.from}</td>
-                        <td className="px-4 py-3 text-xs text-gray-500">{doc.date}</td>
-                        <td className="px-4 py-3">
-                          <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${doc.status === "Hoàn thành" ? "bg-green-100 text-green-700" : doc.status.includes("Chờ") ? "bg-yellow-100 text-yellow-700" : "bg-blue-100 text-blue-700"}`}>
-                            {doc.status}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className="text-xs text-blue-600 flex items-center gap-1 group-hover:underline">
-                            <Eye className="w-3.5 h-3.5" /> Xem
-                          </span>
-                        </td>
-                      </motion.tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </motion.div>
-        ) : (
-          <motion.div key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="text-center py-20">
-            <div className="w-16 h-16 bg-gray-50 rounded-2xl flex items-center justify-center mx-auto mb-4">
-              <Search className="w-8 h-8 text-gray-300" />
+          {pageRows.length === 0 && (
+            <div className="py-16 text-center border-t border-gray-100">
+              <Search className="w-9 h-9 text-gray-200 mx-auto mb-3" />
+              <p className="text-sm font-medium text-gray-500">Không có văn bản phù hợp</p>
+              <p className="text-xs text-gray-400 mt-1">Kiểm tra phạm vi vai trò hoặc đặt lại bộ lọc.</p>
             </div>
-            <p className="text-gray-400 text-sm">Nhập từ khóa để tìm kiếm văn bản</p>
-            <p className="text-gray-300 text-xs mt-1">Có thể tìm theo số công văn, trích yếu, người ký, phòng ban...</p>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+          )}
+        </div>
+
+        <div className="px-4 lg:px-6 py-3 border-t border-gray-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-gray-500 print:hidden">
+          <p>Hiển thị {startIndex} - {endIndex} trong tổng số <span className="font-semibold text-gray-700">{filteredRows.length}</span> bản ghi</p>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => setPage(value => Math.max(1, value - 1))} disabled={page === 1}
+              className="pagination-button" aria-label="Trang trước">
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+            {Array.from({ length: pageCount }, (_, index) => index + 1).slice(0, 7).map(pageNumber => (
+              <button
+                key={pageNumber}
+                type="button"
+                onClick={() => setPage(pageNumber)}
+                className={`pagination-button ${page === pageNumber ? "bg-blue-600 border-blue-600 text-white" : ""}`}
+              >
+                {pageNumber}
+              </button>
+            ))}
+            <button type="button" onClick={() => setPage(value => Math.min(pageCount, value + 1))} disabled={page === pageCount}
+              className="pagination-button" aria-label="Trang sau">
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+            <select value={pageSize} onChange={event => setPageSize(Number(event.target.value))}
+              className="border border-gray-200 rounded-lg px-2 py-1.5 bg-white text-xs">
+              <option value={10}>10 / trang</option>
+              <option value={20}>20 / trang</option>
+              <option value={50}>50 / trang</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </motion.div>
   );
 }

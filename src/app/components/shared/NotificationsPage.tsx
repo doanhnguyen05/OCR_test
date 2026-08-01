@@ -54,7 +54,7 @@ const INITIAL_NOTIFICATIONS: NotificationItem[] = [
     time: "1 giờ trước",
     type: "ai",
     unread: true,
-    target: "/vtdv/incoming",
+    target: "/vtdv/documents?direction=incoming&queue=actionable",
     roles: ["vtdv", "admin"],
   },
   {

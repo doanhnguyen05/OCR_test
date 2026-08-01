@@ -40,13 +40,13 @@ const ROLE_SETTINGS: Record<UserRole, SettingGroup[]> = {
     ] },
   ],
   vtpb: [
-    { id: "dept_receive", label: "Văn bản phòng", icon: <FileInput className="w-4 h-4" />, settings: [
-      { key: "vtpb_default_assignee", label: "Người xử lý mặc định", desc: "Tự gợi ý cán bộ nhận việc khi văn bản chuyển về phòng", type: "select", value: "auto_by_type", options: ["auto_by_type", "department_clerk", "manual"] },
-      { key: "vtpb_show_kanban", label: "Hiển thị Kanban khi mở công văn", desc: "Ưu tiên chế độ theo dõi tiến độ theo cột", type: "toggle", value: true },
+    { id: "level_2_book", label: "Sổ cấp 2", icon: <FileInput className="w-4 h-4" />, settings: [
+      { key: "vtpb_default_book", label: "Sổ cấp 2 mặc định", desc: "Sổ phòng ban được chọn sẵn khi tiếp nhận văn bản đã ghi sổ cấp 1", type: "select", value: "CNTT-DEN-2026", options: ["CNTT-DEN-2026", "CNTT-KHAN-2026", "CNTT-MAT-2026"] },
+      { key: "vtpb_require_level_1", label: "Yêu cầu bản ghi cấp 1", desc: "Chỉ cho phép ghi sổ cấp 2 khi văn bản đã có số đăng ký của đơn vị", type: "toggle", value: true },
     ] },
-    { id: "notify", label: "Thông báo", icon: <Bell className="w-4 h-4" />, settings: [
-      { key: "vtpb_due_alert", label: "Nhắc hạn xử lý", desc: "Thông báo trước hạn xử lý theo số giờ", type: "input", value: "8" },
-      { key: "vtpb_daily_digest", label: "Tổng hợp công việc cuối ngày", desc: "Gửi danh sách văn bản chưa hoàn tất", type: "toggle", value: true },
+    { id: "transfer_notify", label: "Thông báo chuyển giao", icon: <Bell className="w-4 h-4" />, settings: [
+      { key: "vtpb_notify_incoming_transfer", label: "Báo văn bản mới chuyển về phòng", desc: "Nhận thông báo khi Văn thư đơn vị chuyển văn bản về phòng sau khi ghi sổ cấp 1", type: "toggle", value: true },
+      { key: "vtpb_notify_tp_after_registration", label: "Báo Trưởng phòng sau khi ghi sổ", desc: "Gửi thông báo cho Trưởng phòng ngay khi hoàn tất ghi sổ cấp 2 và chuyển giao", type: "toggle", value: true },
     ] },
   ],
   tp: [
@@ -56,7 +56,7 @@ const ROLE_SETTINGS: Record<UserRole, SettingGroup[]> = {
     ] },
     { id: "signature", label: "Ký cấp phòng", icon: <PenTool className="w-4 h-4" />, settings: [
       { key: "tp_sign_scope", label: "Phạm vi ký số", desc: "Loại văn bản trưởng phòng được ký", type: "select", value: "department_outgoing", options: ["department_outgoing", "internal_only", "all_assigned"] },
-      { key: "tp_require_token", label: "Bắt buộc USB Token", desc: "Không cho ký mô phỏng đối với văn bản phát hành", type: "toggle", value: true },
+      { key: "tp_require_token", label: "Bắt buộc USB Token", desc: "Không cho hoàn tất ký số khi chưa xác thực chứng thư", type: "toggle", value: true },
     ] },
   ],
   ld: [
@@ -117,8 +117,8 @@ export default function RoleSettings() {
                 </div>
                 {item.type === "toggle" && (
                   <button onClick={() => setValues(prev => ({ ...prev, [item.key]: !prev[item.key] }))}
-                    className={`relative w-11 h-6 rounded-full transition-colors ${values[item.key] ? "bg-blue-600" : "bg-gray-300"}`}>
-                    <span className={`absolute top-1 w-4 h-4 bg-white rounded-full shadow transition-all ${values[item.key] ? "left-6" : "left-1"}`} />
+                    className={`settings-switch-track relative w-11 h-6 rounded-full transition-colors ${values[item.key] ? "bg-blue-600" : "bg-gray-300"}`}>
+                    <span className={`settings-switch-thumb absolute top-1 w-4 h-4 bg-white rounded-full shadow transition-all ${values[item.key] ? "left-6" : "left-1"}`} />
                   </button>
                 )}
                 {item.type === "input" && (
